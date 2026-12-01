@@ -2,7 +2,7 @@
  * "Why us" questions ("Why do you want to work at X?", "What interests you in X?") and the checks a drafted answer
  * to one must pass. Pure: no database, no files, so the pack guard (tailor.ts) and the drafter (whyus.ts) share it.
  */
-import { mentions } from "./truth.js";
+import { ID_CLICHES, mentions } from "./truth.js";
 
 const WHY_US: RegExp[] = [
   /\bwhy (?:do|would) you (?:want|like|wish) to (?:work|join|be)\b/i,
@@ -59,5 +59,8 @@ export function whyUsCheck(text: string, o: { question: string; company: string;
   const triple = text.match(/\b[\w'-]+, [\w'-]+,? (?:and|or) [\w'-]+\b/);
   if (triple) w.push(`Why-us: three-item list ("${triple[0]}") in ${where}; keep one thing`);
   for (const a of avoidedClaims(text, o.avoid)) w.push(`Why-us: "${a}" in ${where} is on your avoid list (your records do not back it)`);
+  for (const [re, label] of ID_CLICHES) {
+    if (re.test(text)) w.push(`Why-us: "${label}" in ${where} reads as AI boilerplate; say it plainly or cut it`);
+  }
   return w;
 }

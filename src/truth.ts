@@ -1,13 +1,53 @@
 import { splitList } from "./resume-import.js";
-import type { Resume } from "./types.js";
+import type { Job, Resume } from "./types.js";
 
 type Entry = Resume["experience"][number];
 
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const FIGURE = /\$?\d[\d,]*(?:\.\d+)?\s?(?:%|[kmb]\b|x\b)?\+?/gi;
+const ID_MARKERS = new Set([
+  "dan", "yang", "untuk", "dengan", "dalam", "pada", "dari", "atau", "serta",
+  "dapat", "akan", "kami", "anda", "lowongan", "magang", "pekerjaan",
+  "persyaratan", "kualifikasi", "tanggung", "jawab", "mengelola", "membuat",
+  "membantu", "riset", "komunikasi", "strategi", "pemasaran", "perusahaan",
+  "pengalaman", "minimal", "lulusan", "mahasiswa", "jurusan", "kemampuan",
+  "keahlian", "lokasi", "kerja", "posisi", "deskripsi", "tentang", "melakukan",
+  "mendukung", "mengembangkan", "sebagai", "adalah", "tidak", "memiliki",
+  "mampu", "baik", "secara", "tersebut", "hingga", "antara", "kampanye",
+]);
 
-/** Key for comparing figures: "$300K+" and "300k" are the same claim. */
-const figureKey = (f: string) => f.toLowerCase().replace(/[\s,$+]/g, "");
+/** Detect whether a job posting is written in Indonesian ("id") or English ("en"). */
+export function detectJobLanguage(job: Pick<Job, "title" | "description">): "en" | "id" {
+  const words = `${job.title ?? ""} ${job.description ?? ""}`.toLowerCase().match(/\b[a-z]+\b/g) ?? [];
+  if (!words.length) return "en";
+  let hits = 0;
+  for (const w of words) if (ID_MARKERS.has(w)) hits++;
+  return hits >= 2 && (words.length < 30 || hits / words.length >= 0.05) ? "id" : "en";
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const ID_MONTHS: Record<string, number> = { mei: 4, agu: 7, okt: 9, des: 11 };
+const FIGURE = /\$?\d(?:[.,]\d+|\d)*(?:\s?(?:%|[kmb]\b|x\b))?\+?/gi;
+
+/** Key for comparing figures: "$300K+" == "300k", "3,51" == "3.51", "471.738" == "471,738" == "471738". */
+const figureKey = (f: string) => {
+  const s = f.toLowerCase().replace(/[\s$+]/g, "");
+  const m = /^(.*?)([%kmbx])?$/.exec(s);
+  let num = m?.[1] ?? s;
+  const suf = m?.[2] ?? "";
+  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(num)) {
+    num = num.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(num)) {
+    num = num.replace(/,/g, "");
+  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(num)) {
+    num = num.replace(/\./g, "");
+  } else if (/^\d{1,3}(?:,\d{3})+$/.test(num)) {
+    num = num.replace(/,/g, "");
+  } else if (/^\d+,\d+$/.test(num)) {
+    num = num.replace(",", ".");
+  } else {
+    num = num.replace(/,/g, "");
+  }
+  return num + suf;
+};
 
 function figures(text: string): string[] {
   return (text.match(FIGURE) ?? []).map(figureKey).filter(Boolean);
@@ -30,14 +70,18 @@ function similar(t: string, m: string, corpus: Set<string>): boolean {
   return x.length > 0 && y.size > 0 && x.every(w => y.has(w));
 }
 
-/** "October 2024" / "Oct. 2024" / "10/2024" -> "2024-10"; "2024" -> "2024"; "Present" -> "present". */
+/** "October 2024" / "Oct. 2024" / "10/2024" -> "2024-10"; "2024" -> "2024"; "Present" / "Sekarang" -> "present". */
 function dateKey(d: string): string {
   const s = d.toLowerCase().trim();
-  if (/^(present|current|now|today)$/.test(s)) return "present";
+  if (/^(present|current|now|today|sekarang|saat ini)$/.test(s)) return "present";
   const year = /\b((?:19|20)\d{2})\b/.exec(s)?.[1];
   if (!year) return s;
   const slash = /^(\d{1,2})\/\d{4}$/.exec(s);
-  const mon = slash ? +slash[1] - 1 : MONTHS.findIndex(m => new RegExp(`\\b${m}`).test(s));
+  let mon = slash ? +slash[1] - 1 : MONTHS.findIndex(m => new RegExp(`\\b${m}`).test(s));
+  if (mon < 0) {
+    const idKey = Object.keys(ID_MONTHS).find(m => new RegExp(`\\b${m}`).test(s));
+    if (idKey) mon = ID_MONTHS[idKey];
+  }
   return mon >= 0 ? `${year}-${String(mon + 1).padStart(2, "0")}` : year;
 }
 
@@ -143,6 +187,15 @@ export function truthCheck(
 
 // ---------------------------------------------------------------- voice
 
+export const ID_CLICHES: Array<[RegExp, string]> = [
+  [/\bsangat bersemangat\b/i, "sangat bersemangat"],
+  [/\bsangat antusias\b/i, "sangat antusias"],
+  [/\bdinamis\b/i, "dinamis"],
+  [/\bberkontribusi secara signifikan\b/i, "berkontribusi secara signifikan"],
+  [/\bmemanfaatkan keterampilan\b/i, "memanfaatkan keterampilan"],
+  [/\blingkungan yang serba cepat\b/i, "lingkungan yang serba cepat"],
+];
+
 const CLICHES: Array<[RegExp, string]> = [
   [/\bi am (so |truly |really )?thrilled\b/i, "I am thrilled"],
   [/\bi am (so |truly |really )?excited to apply\b/i, "I am excited to apply"],
@@ -165,6 +218,7 @@ const CLICHES: Array<[RegExp, string]> = [
   [/\bseamless(ly)?\b/i, "seamless"],
   [/\brobust\b/i, "robust"],
   [/\balign(s|ed)? with your (mission|values)\b/i, "align with your mission"],
+  ...ID_CLICHES,
 ];
 
 /**

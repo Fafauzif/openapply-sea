@@ -7,12 +7,13 @@ import { voidFill } from "./track.js";
 import { packDir, packPath, paths } from "./paths.js";
 import { exclusive } from "./lock.js";
 import { htmlToPdf, texToPdf } from "./pdf.js";
-import { loadProfile, loadResume, normalizeResume } from "./profile.js";
+import { loadProfile, loadResume, loadResumeForLang, normalizeResume } from "./profile.js";
 import { formQuestions } from "./questions.js";
 import { coverLetterHtml } from "./render/cover.js";
 import { coverLetterTex } from "./render/cover-tex.js";
 import { resumeHtml } from "./render/resume.js";
-import { truthCheck, voiceCheck } from "./truth.js";
+import { detectJobLanguage, truthCheck, voiceCheck } from "./truth.js";
+export { detectJobLanguage };
 import { isWhyUs, whyUsCheck } from "./whyus-check.js";
 import type { ApplicationPack, ApplicationStatus, DraftedAnswer, FormField, Job, Profile, Resume } from "./types.js";
 
@@ -72,12 +73,13 @@ const trim = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\s
 export interface BriefQuestion { question: string; required: boolean; type: FormField["type"]; options?: string[]; willFill?: string; needsAnswer: boolean }
 
 export async function tailoringBrief(jobId: string): Promise<{
-  job: Job; master: Resume; profile?: Profile; rules: string[]; formQuestions?: BriefQuestion[]; questionsHint: string[];
+  job: Job; language: "en" | "id"; master: Resume; profile?: Profile; rules: string[]; formQuestions?: BriefQuestion[]; questionsHint: string[];
   needsUserInput: string[]; voiceSamples: string[];
 }> {
   const job = await getJobFull(jobId);
   if (!job) throw new Error(`Unknown job: ${jobId}`);
-  const master = loadResume();
+  const language = detectJobLanguage(job);
+  const master = loadResumeForLang(language) ?? loadResume();
   if (!master) throw new Error("No master resume yet. Import one first (import_resume) or save_resume.");
   const profile = loadProfile();
   const voiceSamples = (profile?.voiceSamples ?? []).map(s => trim(s.trim(), 1200)).filter(Boolean).slice(0, 4);
@@ -132,7 +134,7 @@ export async function tailoringBrief(jobId: string): Promise<{
     "Why you for this role? One proud, checkable thing you did that matches the posting",
   ];
 
-  return { job, master, profile, rules, formQuestions: real, questionsHint, needsUserInput, voiceSamples };
+  return { job, language, master, profile, rules, formQuestions: real, questionsHint, needsUserInput, voiceSamples };
 }
 
 /** The resume's source text plus the user's own proof points (true things not on the resume), for the truth guard. */
@@ -214,7 +216,8 @@ async function savePackInner(
   input = { ...input, resume: normalizeResume(input.resume) };
   const job = getJob(jobId);
   if (!job) throw new Error(`Unknown job: ${jobId}`);
-  const master = loadResume();
+  const language = detectJobLanguage(job);
+  const master = loadResumeForLang(language) ?? loadResume();
   if (!master) throw new Error("No master resume yet. Import one first.");
   const fieldsP = formQuestions(job); // never rejects; read while the PDFs render
   const profile = loadProfile();
@@ -236,7 +239,7 @@ async function savePackInner(
     pack.resumePdf = join(dir, basename(input.resumePdf));
     copyFileSync(input.resumePdf, pack.resumePdf);
   } else {
-    const r = await htmlToPdf(resumeHtml(input.resume), join(dir, "resume.pdf"));
+    const r = await htmlToPdf(resumeHtml(input.resume, language), join(dir, "resume.pdf"));
     pack.resumePdf = join(dir, "resume.pdf");
     pages = r.pages;
     if (r.pages > 1) warnings.push(`Resume renders at ${r.pages} pages; cut it to one page`);
@@ -352,7 +355,7 @@ async function updatePackInner(jobId: string, patch: PackPatch): Promise<Applica
   const reopen = formOpen(status);
   const unknown = [...Object.keys(patch.answers ?? {}), ...(patch.reviewed ?? [])].filter(q => !Object.hasOwn(prev.answers ?? {}, q));
   if (unknown.length) throw new Error(`Cannot edit ${jobId}: not a question in this pack: ${unknown.join(", ")}`);
-  const master = loadResume();
+  const master = loadResumeForLang(detectJobLanguage(job)) ?? loadResume();
   if (!master) throw new Error("No master resume yet. Import one first.");
 
   const answers = { ...prev.answers, ...patch.answers };

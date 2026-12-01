@@ -20,8 +20,12 @@ interface Ctx {
   locations: string[];
   remoteOk: boolean;
   seniority: number[];
+  isInternTarget: boolean;
+  targetsTechOrAudit: boolean;
   excludeCompanies: string[];
   excludeKeywords: string[];
+  excludeTracks: Set<string>;
+  tierCompanies: { tier1Consulting: string[]; tier1Mnc: string[]; tier2SeaTech: string[] };
   minSalary?: number;
 }
 
@@ -30,7 +34,8 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === "str
 
 function buildCtx(profile?: Profile, resume?: Resume): Ctx {
   const t = profile?.targets ?? {};
-  let titles = list(t.titles).map(sig).filter(x => x.length);
+  const rawTitles = list(t.titles);
+  let titles = rawTitles.map(sig).filter(x => x.length);
   const inferred = titles.length === 0 && !!resume;
   if (inferred) titles = (resume!.experience ?? []).slice(0, 2).map(e => sig(e.title)).filter(x => x.length);
 
@@ -50,12 +55,22 @@ function buildCtx(profile?: Profile, resume?: Resume): Ctx {
 
   let locations = list(t.locations).map(l => l.toLowerCase());
   if (!locations.length && profile?.location) locations = [profile.location.split(",")[0].trim().toLowerCase()];
+  const rawSeniority = list(t.seniority);
+  const tc = t.tierCompanies;
   return {
     titles, titlesInferred: inferred, keywords, bulletTerms, locations,
     remoteOk: t.remoteOk ?? true,
-    seniority: list(t.seniority).map(levelOf).filter((n): n is number => n !== undefined),
+    seniority: rawSeniority.map(levelOf).filter((n): n is number => n !== undefined),
+    isInternTarget: rawSeniority.some(s => /\b(intern|internship|magang)\b/i.test(s)),
+    targetsTechOrAudit: rawTitles.some(title => TECH_OR_AUDIT_RE.test(title)),
     excludeCompanies: list(t.excludeCompanies).map(c => c.toLowerCase()),
     excludeKeywords: list(t.excludeKeywords).map(c => c.toLowerCase()),
+    excludeTracks: new Set(list(t.excludeTracks).map(x => x.toLowerCase())),
+    tierCompanies: {
+      tier1Consulting: list(tc?.tier1Consulting).map(c => c.toLowerCase()),
+      tier1Mnc: list(tc?.tier1Mnc).map(c => c.toLowerCase()),
+      tier2SeaTech: list(tc?.tier2SeaTech).map(c => c.toLowerCase()),
+    },
     minSalary: t.minSalary,
   };
 }
@@ -68,11 +83,11 @@ function ctxFor(profile?: Profile, resume?: Resume): Ctx {
   return last.ctx;
 }
 
-/** 1 intern/junior ... 5 director+. 2 is the default for an unmarked title. */
+/** 0 intern/magang, 1 fresh grad/junior ... 5 director+. 2 is the default for an unmarked title. */
 function levelOf(s: string): number | undefined {
   const x = s.toLowerCase();
-  if (/\b(intern|internship|trainee|apprentice)\b/.test(x)) return 0;
-  if (/\b(junior|jr|entry|graduate|new grad|associate)\b/.test(x)) return 1;
+  if (/\b(intern|internship|magang|kerja praktek|praktik kerja|student|trainee|apprentice)\b/.test(x)) return 0;
+  if (/\b(fresh graduate|fresh grad|lulusan baru|junior|jr|entry|graduate|new grad|associate)\b/.test(x)) return 1;
   if (/\b(mid|mid-level|intermediate)\b/.test(x)) return 2;
   if (/\b(senior|sr)\b/.test(x)) return 3;
   if (/\b(staff|principal|lead|manager)\b/.test(x)) return 4;
@@ -85,11 +100,29 @@ const hasWord = (hay: string, needle: string) =>
 
 const money = (n: number) => `$${Math.round(n / 1000)}k`;
 
+const MT_RE = /\b(management trainee|mt program|odp|mdp|officer development program|management development program)\b/i;
+const TECH_OR_AUDIT_RE = /\b(software engineer|frontend|backend|full[\s-]?stack|devops|sre|data engineer|machine learning|qa engineer|mobile engineer|audit|tax|assurance|accountant|accounting)\b/i;
+const BUSINESS_RESCUE_RE = /\b(consulting|strategy|marketing|growth|business development|communications|sustainability)\b/i;
+const TIER1_ADJACENT_RE = /\b(bizops|business operations|chief of staff|ceo office|commercial|research|policy|corporate affairs|transformation|program)\b/i;
+
+const TRACK_PRIORITY: ReadonlyArray<{ name: string; weight: number; re: RegExp }> = [
+  { name: "Consulting / Strategy", weight: 18, re: /\b(consulting|konsultan|strategy|strategi|management consulting|business analyst|corporate strategy|transformation|advisory|research analyst)\b/i },
+  { name: "Marketing / Growth", weight: 14, re: /\b(marketing|pemasaran|growth|brand|campaign|digital marketing|content strategy)\b/i },
+  { name: "Business Development", weight: 11, re: /\b(business development|pengembangan bisnis|partnerships|kemitraan|commercial|go-to-market|gtm)\b/i },
+  { name: "Communication / PR", weight: 9, re: /\b(communications|komunikasi|public relations|pr|public affairs|corporate affairs|media relations|editorial)\b/i },
+  { name: "Sustainability / Impact", weight: 7, re: /\b(sustainability|keberlanjutan|esg|climate|impact|energy transition|renewable|sdg)\b/i },
+];
+
+const ID_LOC_RE = /\b(jakarta|jabodetabek|depok|bekasi|cikarang|tangerang|bsd|bogor|indonesia)\b/;
+const SEA_LOC_RE = /\b(jakarta|jabodetabek|depok|bekasi|cikarang|tangerang|bsd|bogor|indonesia|singapore|sea|southeast asia|apac)\b/;
+const SG_RE = /\bsingapore\b/;
+
 const US = /\b(us|u\.s\.|usa|united states|americas?|north america|anywhere|worldwide|global|earth)\b/;
 const ABROAD = /\b(uk|united kingdom|england|london|emea|europe|european|eu|cet|cest|gmt|germany|berlin|munich|france|paris|spain|madrid|barcelona|portugal|lisbon|italy|netherlands|amsterdam|ireland|dublin|poland|warsaw|sweden|stockholm|norway|denmark|finland|switzerland|zurich|austria|belgium|czech|romania|ukraine|israel|tel aviv|india|bangalore|bengaluru|hyderabad|pune|delhi|apac|asia|singapore|japan|tokyo|korea|seoul|china|hong kong|taiwan|philippines|vietnam|indonesia|australia|sydney|melbourne|new zealand|latam|latin america|brazil|argentina|mexico|colombia|chile|peru|canada|toronto|vancouver|montreal|africa|nigeria|kenya|egypt|south africa|dubai|uae|turkey|macedonia|serbia|croatia|greece|estonia|lithuania|latvia|bulgaria|hungary|pakistan|bangladesh)\b/;
 
 /** For remote roles: can the user work from where the role allows? */
 function remoteRegion(loc: string, c: Ctx): "fits" | "outside" | "unknown" {
+  if (c.locations.some(l => SEA_LOC_RE.test(l)) && SEA_LOC_RE.test(loc)) return "fits";
   const abroadTargets = c.locations.filter(l => ABROAD.test(l));
   if (abroadTargets.some(l => loc.includes(l))) return "fits";
   if (US.test(loc) || c.locations.some(l => l !== "remote" && loc.includes(l))) return "fits";
@@ -109,7 +142,19 @@ export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume 
   const kw = c.excludeKeywords.find(x => hasWord(textLow, x));
   if (kw) return { job, score: 0, reasons: [`Contains excluded keyword: ${kw}`] };
 
+  if ((c.excludeTracks.has("mt") || c.isInternTarget) && MT_RE.test(job.title)) {
+    return { job, score: 0, reasons: ["Excluded track: Management Trainee"] };
+  }
+  const excludeTechAudit = c.excludeTracks.has("swe") || c.excludeTracks.has("audit") || c.excludeTracks.has("tax") || c.excludeTracks.has("accounting") || (c.isInternTarget && !c.targetsTechOrAudit);
+  if (excludeTechAudit && TECH_OR_AUDIT_RE.test(job.title) && !BUSINESS_RESCUE_RE.test(job.title)) {
+    return { job, score: 0, reasons: ["Excluded technical/accounting role"] };
+  }
+
   let score = 0;
+  const companyLow = job.company.toLowerCase();
+  const isTier1Consulting = c.tierCompanies.tier1Consulting.some(x => companyLow.includes(x));
+  const isTier1Mnc = c.tierCompanies.tier1Mnc.some(x => companyLow.includes(x));
+  const isTier2SeaTech = c.tierCompanies.tier2SeaTech.some(x => companyLow.includes(x));
 
   // title (40)
   const jt = new Set(sig(job.title));
@@ -128,7 +173,28 @@ export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume 
     reasons.push(bestTitle === 1
       ? `Title matches ${c.titlesInferred ? "your recent role" : "a target title"} (${bestTitleToks.join(" ")})`
       : `Title partly matches (${Math.round(bestTitle * 100)}% of "${bestTitleToks.join(" ")}")`);
+  } else if ((isTier1Consulting || isTier1Mnc) && TIER1_ADJACENT_RE.test(job.title)) {
+    score += 24;
+    reasons.push("Adjacent business role at Tier-1 firm");
   } else if (c.titles.length) reasons.push("Title does not match your targets");
+
+  // career track priority weights (EN + ID)
+  let trackBonus = 0;
+  for (const tr of TRACK_PRIORITY) {
+    if (tr.re.test(job.title)) {
+      trackBonus = tr.weight;
+      score += trackBonus;
+      reasons.push(`Track: ${tr.name} (+${trackBonus})`);
+      break;
+    }
+  }
+
+  // prestige tier boosts
+  let tierBonus = 0;
+  if (isTier1Consulting) { tierBonus = 16; reasons.push("Tier-1 Consulting prestige (+16)"); }
+  else if (isTier1Mnc) { tierBonus = 12; reasons.push("Tier-1 MNC prestige (+12)"); }
+  else if (isTier2SeaTech) { tierBonus = 8; reasons.push("Tier-2 SEA Tech prestige (+8)"); }
+  score += tierBonus;
 
   // keywords (35): explicit keywords and skills count fully, resume bullet terms count a third
   if (c.keywords.length || c.bulletTerms.length) {
@@ -151,12 +217,27 @@ export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume 
     else if (bulletHits >= 3) reasons.push(`Shares ${bulletHits} terms with your resume bullets`);
   }
 
-  // location (15, -30 when clearly outside the user's targets)
+  // location (15, +6 Singapore stretch, -30 when clearly outside the user's targets)
   const loc = job.location.toLowerCase();
   const locHit = c.locations.find(l => l !== "remote" && loc.includes(l));
   const region = remoteRegion(loc, c);
-  if (locHit) { score += 15; reasons.push(`Location matches ${locHit}`); }
-  else if (job.remote && c.remoteOk && region !== "outside") {
+  const hasIdTarget = c.locations.some(l => ID_LOC_RE.test(l));
+  const hasSeaTarget = c.locations.some(l => SEA_LOC_RE.test(l));
+  const sgIdx = c.locations.findIndex(l => SG_RE.test(l));
+  const idIdx = c.locations.findIndex(l => ID_LOC_RE.test(l));
+  const sgIsStretch = SG_RE.test(loc) && !job.remote &&
+    ((hasIdTarget && (sgIdx === -1 || (idIdx !== -1 && idIdx < sgIdx))) || (hasSeaTarget && sgIdx === -1));
+
+  if (sgIsStretch) {
+    score += 6;
+    reasons.push("Stretch location: Singapore on-site");
+  } else if (locHit) {
+    score += 15;
+    reasons.push(`Location matches ${locHit}`);
+  } else if (hasIdTarget && ID_LOC_RE.test(loc)) {
+    score += 15;
+    reasons.push("Location matches Jabodetabek / Indonesia");
+  } else if (job.remote && c.remoteOk && region !== "outside") {
     score += region === "fits" ? 15 : 9;
     reasons.push(region === "fits" ? "Remote in a region you can work from" : "Remote (region not stated)");
   } else if (!c.locations.length && !job.remote) score += 7;
@@ -189,7 +270,9 @@ export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume 
     if (days <= 7) reasons.push(`Posted ${Math.max(0, Math.round(days))} day${Math.round(days) === 1 ? "" : "s"} ago`);
   }
 
-  return { job, score: Math.max(0, Math.min(100, Math.round(score))), reasons };
+  // Compress high scores when track/prestige bonuses apply so Consulting > Marketing > BD > PR > ESG and Tier-1 > Tier-2 don't saturate at 100.
+  const finalScore = (trackBonus > 0 || tierBonus > 0) && score > 60 ? 60 + (score - 60) * 0.5 : score;
+  return { job, score: Math.max(0, Math.min(100, Math.round(finalScore))), reasons };
 }
 
 /** Candidate pool: one FTS search per target title / top keyword, merged. Falls back to recent open jobs. */

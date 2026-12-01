@@ -1,0 +1,649 @@
+[
+  {
+    "company": "Locality Partners",
+    "category": "Boutique strategy and management consulting",
+    "location": "ID",
+    "careers_url": "https://localitypartners.com/Careers.html",
+    "ats_if_known": "Direct email",
+    "timing_status": "explicit_rolling",
+    "target_outreach_titles": [
+      "Managing Partner",
+      "Strategy Consulting Partner"
+    ]
+  },
+  {
+    "company": "Ecoxyztem Venture Builder",
+    "category": "Climate venture builder and commercialization",
+    "location": "ID",
+    "careers_url": "https://ecoxyztem.com/career",
+    "ats_if_known": "Google Forms for sampled posting",
+    "timing_status": "vacancy_specific_timing_unverified",
+    "target_outreach_titles": [
+      "Venture Building Lead",
+      "Go-to-Market Lead",
+      "Chief of Staff"
+    ]
+  },
+  {
+    "company": "Sweef Capital",
+    "category": "Impact investing and portfolio strategy",
+    "location": "ID",
+    "careers_url": "https://sweefcapital.com/careers/",
+    "ats_if_known": "Direct email",
+    "timing_status": "explicit_rolling_flexible",
+    "target_outreach_titles": [
+      "Investment Director",
+      "Impact and ESG Lead",
+      "Portfolio Development Lead"
+    ]
+  },
+  {
+    "company": "Emergent Public Affairs",
+    "category": "Boutique public affairs and strategic communications",
+    "location": "SG",
+    "careers_url": "https://www.emergentpublicaffairs.com/intern-public-affairs",
+    "ats_if_known": "Direct email",
+    "timing_status": "explicit_rolling",
+    "target_outreach_titles": [
+      "Managing Director",
+      "Public Affairs Director",
+      "Talent Lead"
+    ]
+  },
+  {
+    "company": "LiT Strategy",
+    "category": "Boutique SME strategy and business transformation",
+    "location": "SG",
+    "careers_url": "https://www.lit-strategy.com/careers/",
+    "ats_if_known": "Direct email",
+    "timing_status": "project_demand",
+    "target_outreach_titles": [
+      "Managing Director",
+      "Consulting Engagement Manager",
+      "Talent Acquisition Lead"
+    ]
+  },
+  {
+    "company": "Real Impact Advisors",
+    "category": "Boutique philanthropy and impact strategy",
+    "location": "SG",
+    "careers_url": "https://lkyspp.nus.edu.sg/careers/career-services-for-students/job-portal/detail/intern-analyst---ria",
+    "ats_if_known": "Direct email via university listing",
+    "timing_status": "explicit_rolling",
+    "target_outreach_titles": [
+      "Co-Founder",
+      "Impact Advisory Director",
+      "Consulting Project Lead"
+    ]
+  },
+  {
+    "company": "Vriens & Partners",
+    "category": "Political risk and public affairs consulting",
+    "location": "SG",
+    "careers_url": "https://vrienspartners.com/careers/",
+    "ats_if_known": "Direct email",
+    "timing_status": "explicit_year_round",
+    "target_outreach_titles": [
+      "Country Managing Director",
+      "Research and Government Affairs Director",
+      "Internship Coordinator"
+    ]
+  },
+  {
+    "company": "Asia Group Advisors",
+    "category": "Business advisory, policy, and government relations",
+    "location": "ID",
+    "careers_url": "https://www.asiagroupadvisors.com/our-people/careers",
+    "ats_if_known": "Direct email",
+    "timing_status": "ongoing_application_route_date_unverified",
+    "target_outreach_titles": [
+      "Indonesia Country Director",
+      "Government Affairs Director",
+      "Advisory Engagement Manager"
+    ]
+  },
+  {
+    "company": "Lancia Consult",
+    "category": "Consulting and digital transformation",
+    "location": "ID",
+    "careers_url": "https://content.lanciaconsult.com/careers-in-apac",
+    "ats_if_known": "BambooHR",
+    "timing_status": "verified_january_cohort",
+    "target_outreach_titles": [
+      "Jakarta Consulting Director",
+      "Managing Consultant",
+      "APAC Talent Acquisition Partner"
+    ]
+  },
+  {
+    "company": "Motion Ventures",
+    "category": "Maritime venture capital and portfolio development",
+    "location": "SG",
+    "careers_url": "https://job-boards.eu.greenhouse.io/motionventures",
+    "ats_if_known": "Greenhouse",
+    "timing_status": "verified_january_cohort",
+    "target_outreach_titles": [
+      "Investment Principal",
+      "Portfolio Platform Lead",
+      "Venture Partner"
+    ]
+  },
+  {
+    "company": "NCS",
+    "category": "Corporate technology strategy and innovation",
+    "location": "SG",
+    "careers_url": "https://www.ncs.co/en-sg/careers/opportunities-for-interns/",
+    "ats_if_known": "SmartRecruiters",
+    "timing_status": "verified_january_cohort",
+    "target_outreach_titles": [
+      "Corporate Strategy Director",
+      "Innovation Lead",
+      "Campus Recruitment Partner"
+    ]
+  },
+  {
+    "company": "Keppel",
+    "category": "Corporate innovation, marketing and partnerships",
+    "location": "SG",
+    "careers_url": "https://www.keppel.com/careers/keppel-internship-programme/",
+    "ats_if_known": "Workday",
+    "timing_status": "verified_january_cohort",
+    "target_outreach_titles": [
+      "Transformation and Innovation Director",
+      "Partnerships Lead",
+      "Campus Recruiter"
+    ]
+  },
+  {
+    "company": "Quest Ventures",
+    "category": "Venture investment and market access",
+    "location": "SG",
+    "careers_url": "https://www.questventures.com/corporate/careers/",
+    "ats_if_known": "Direct email or scheme application",
+    "timing_status": "verified_january_cohort",
+    "target_outreach_titles": [
+      "Investment Partner",
+      "Portfolio Operations Lead",
+      "Internship Program Manager"
+    ]
+  },
+  {
+    "company": "TNB Aura",
+    "category": "Venture capital and commercial due diligence",
+    "location": "SG",
+    "careers_url": "https://sg.linkedin.com/jobs/view/analyst-associate-internship-venture-capital-jan-2027-at-tnb-aura-4491807719",
+    "ats_if_known": "Employer-posted LinkedIn listing; ATS unverified",
+    "timing_status": "verified_january_cohort",
+    "target_outreach_titles": [
+      "Investment Principal",
+      "Investment Associate",
+      "Portfolio Operations Lead"
+    ]
+  },
+  {
+    "company": "Provident Capital Partners",
+    "category": "Corporate strategy and portfolio development",
+    "location": "ID",
+    "careers_url": "https://www.procap-partners.com/careers",
+    "ats_if_known": "Unverified",
+    "timing_status": "vacancy_specific_timing_unverified",
+    "target_outreach_titles": [
+      "Corporate Strategy Manager",
+      "Investment Director",
+      "Portfolio Management Lead"
+    ]
+  },
+  {
+    "company": "BowerGroupAsia",
+    "category": "Market entry, government affairs, and business development",
+    "location": "SG",
+    "careers_url": "https://bowergroupasia.com/about/careers/",
+    "ats_if_known": "BambooHR",
+    "timing_status": "rolling_within_cohorts",
+    "target_outreach_titles": [
+      "Technology Business Development Director",
+      "Singapore Country Director",
+      "APAC Talent Partner"
+    ]
+  },
+  {
+    "company": "MarkPlus / MCorp",
+    "category": "Management and brand-growth advisory",
+    "location": "ID",
+    "careers_url": "https://mcorp.id/careers/business-analyst-consulting",
+    "ats_if_known": "Unverified",
+    "timing_status": "verified_immediate_start_eligibility_caveat",
+    "target_outreach_titles": [
+      "Corporate Strategy and Advisory Director",
+      "Consulting Project Manager",
+      "Talent Acquisition Partner"
+    ]
+  },
+  {
+    "company": "YCP",
+    "category": "Management consulting and venture operations",
+    "location": "ID",
+    "careers_url": "https://corporate.ycp.com/internship",
+    "ats_if_known": "Direct email on program page",
+    "timing_status": "standing_program_date_unverified",
+    "target_outreach_titles": [
+      "Indonesia Managing Director",
+      "Management Services Director",
+      "Talent Acquisition Partner"
+    ]
+  },
+  {
+    "company": "Reapra",
+    "category": "Venture builder and community growth",
+    "location": "ID",
+    "careers_url": "https://apply.workable.com/reapra-pte-ltd/",
+    "ats_if_known": "Workable",
+    "timing_status": "vacancy_specific_timing_unverified",
+    "target_outreach_titles": [
+      "Indonesia Venture Building Lead",
+      "Community Lead",
+      "Talent Partner"
+    ]
+  },
+  {
+    "company": "Sun Venture",
+    "category": "Private-market investment and portfolio strategy",
+    "location": "SG",
+    "careers_url": "https://apply.workable.com/sunventure/",
+    "ats_if_known": "Workable",
+    "timing_status": "verified_january_cohort",
+    "target_outreach_titles": [
+      "Private Equity Investment Director",
+      "Portfolio Management Lead",
+      "Talent Acquisition Partner"
+    ]
+  },
+  {
+    "company": "Sirkularium",
+    "category": "Circular economy consulting and brand partnerships",
+    "location": "ID",
+    "careers_url": "https://sirkularium.com/en/hiring",
+    "ats_if_known": "Custom application form",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Agency Lead",
+      "Brand Partnerships Manager"
+    ]
+  },
+  {
+    "company": "WWF Indonesia",
+    "category": "Conservation, climate and sustainability nonprofit",
+    "location": "ID",
+    "careers_url": "https://wwf.id/en/vacancy/internship",
+    "ats_if_known": "Direct email",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Internship Coordinator",
+      "Climate and Energy Programme Manager",
+      "Conservation Communications Manager"
+    ]
+  },
+  {
+    "company": "Proforest",
+    "category": "Sustainable supply-chain advisory and communications",
+    "location": "ID",
+    "careers_url": "https://www.proforest.net/who-we-are/join-our-team",
+    "ats_if_known": "SmartRecruiters",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Communication Manager",
+      "Talent Acquisition"
+    ]
+  },
+  {
+    "company": "CSIS Indonesia",
+    "category": "Policy research and economic advisory think tank",
+    "location": "ID",
+    "careers_url": "https://www.csis.or.id/careers/",
+    "ats_if_known": "Employer-linked forms",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Knowledge Management Lead",
+      "Outreach Management Lead",
+      "Research Programme Coordinator"
+    ]
+  },
+  {
+    "company": "The SMERU Research Institute",
+    "category": "Socioeconomic policy research and communications",
+    "location": "ID",
+    "careers_url": "https://www.smeru.or.id/en/intership",
+    "ats_if_known": "Employer-linked application form",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Research Programme Manager",
+      "Editorial and Communications Manager",
+      "Business Development Manager"
+    ]
+  },
+  {
+    "company": "ASEAN Foundation",
+    "category": "Regional development nonprofit",
+    "location": "ID",
+    "careers_url": "https://aseanfoundation.org/careers/",
+    "ats_if_known": "Unverified",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Human Resources Officer",
+      "Programme Manager",
+      "Communications Manager"
+    ]
+  },
+  {
+    "company": "ASEAN Centre for Energy",
+    "category": "Intergovernmental energy transition and research",
+    "location": "ID",
+    "careers_url": "https://aseanenergy.org/opportunities",
+    "ats_if_known": "ACE recruitment portal",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Human Resources Officer",
+      "Energy Efficiency and Conservation Programme Lead",
+      "Energy Policy Research Manager"
+    ]
+  },
+  {
+    "company": "Waste4Change",
+    "category": "Circular economy services, advisory and marketing",
+    "location": "ID",
+    "careers_url": "https://waste4change.com/career/internship?lang=id",
+    "ats_if_known": "Employer-linked form and direct email",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Human Capital Recruiter",
+      "Marketing Lead",
+      "Waste Management Consulting Lead"
+    ]
+  },
+  {
+    "company": "Singapore Institute of International Affairs",
+    "category": "International policy, sustainability and business think tank",
+    "location": "SG",
+    "careers_url": "https://siiaonline.org/careers/",
+    "ats_if_known": "Direct email",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Programme Lead, Sustainability",
+      "Research Director",
+      "Communications and Events Manager"
+    ]
+  },
+  {
+    "company": "Singapore Business Federation",
+    "category": "Regional trade, partnerships and market research",
+    "location": "SG",
+    "careers_url": "https://www.sbf.org.sg/about-us/careers",
+    "ats_if_known": "No ATS verified; posting button points to obfuscated email route",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Talent Acquisition Partner",
+      "Southeast Asia and Pacific Programme Lead",
+      "Strategic Networks and Engagement Manager"
+    ]
+  },
+  {
+    "company": "Institute of Policy Studies, National University of Singapore",
+    "category": "Governance, economics and social research",
+    "location": "SG",
+    "careers_url": "https://lkyspp.nus.edu.sg/ips/about-us/jobs-at-ips/ips-internship-programme",
+    "ats_if_known": "Direct email",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Governance and Economy Research Lead",
+      "Society and Culture Research Lead",
+      "Research Programme Coordinator"
+    ]
+  },
+  {
+    "company": "GenZero",
+    "category": "Climate venture investing, carbon markets and corporate strategy",
+    "location": "SG",
+    "careers_url": "https://genzero.co/careers/",
+    "ats_if_known": "JazzHR",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Investment Associate, Carbon Ecosystem Enablers",
+      "ESG and Climate Impact Lead",
+      "Talent Acquisition Partner",
+      "Strategy and Development Lead"
+    ]
+  },
+  {
+    "company": "WWF-Singapore",
+    "category": "Conservation research and citizen engagement",
+    "location": "SG",
+    "careers_url": "https://www.wwf.sg/work-with-us/",
+    "ats_if_known": "Unverified",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Forest and Wildlife Programme Lead",
+      "Recruitment Coordinator",
+      "Communications Manager"
+    ]
+  },
+  {
+    "company": "Eco-Business",
+    "category": "ESG intelligence, media and partnerships",
+    "location": "SG",
+    "careers_url": "https://www.eco-business.com/about/join-us/",
+    "ats_if_known": "Direct email for the cited placement",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Partnerships Manager",
+      "ESG Intelligence Lead",
+      "Editorial Lead"
+    ]
+  },
+  {
+    "company": "Conservation International Singapore",
+    "category": "Conservation research and communications",
+    "location": "SG",
+    "careers_url": "https://singapore.conservation.org/internships",
+    "ats_if_known": "Employer job portal; ATS vendor unverified",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Internship Programme Coordinator",
+      "APAC Communications Manager",
+      "Conservation Programme Lead"
+    ]
+  },
+  {
+    "company": "Singapore Ministry of Energy, Trade and Industry Economist Service",
+    "category": "Economic research and public policy",
+    "location": "SG",
+    "careers_url": "https://www.meti.gov.sg/who-we-are/careers-at-meti/economist-service/join-the-economist-service/",
+    "ats_if_known": "FormSG",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Economist Service Recruitment Officer",
+      "Economist Service Research Supervisor"
+    ]
+  },
+  {
+    "company": "Green Network Asia",
+    "category": "Sustainability journalism and research",
+    "location": "Remote",
+    "careers_url": "https://greennetwork.asia/internship/",
+    "ats_if_known": "Google Forms",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Managing Editor",
+      "Research and Editorial Lead",
+      "Partnerships Lead"
+    ]
+  },
+  {
+    "company": "UNFCCC Secretariat",
+    "category": "Climate adaptation policy and research",
+    "location": "Remote",
+    "careers_url": "https://unfccc.int/secretariat/employment/recruitment",
+    "ats_if_known": "UNFCCC online application system",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Adaptation Programme Officer",
+      "Internship Recruitment Coordinator"
+    ]
+  },
+  {
+    "company": "The Hoffman Agency",
+    "category": "Tech PR and integrated communications",
+    "location": "ID",
+    "careers_url": "https://www.hoffman.com/job/intern-apac/",
+    "ats_if_known": "BambooHR",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Talent Acquisition Partner APAC",
+      "Jakarta Account Director",
+      "Indonesia Managing Director"
+    ]
+  },
+  {
+    "company": "VML Indonesia",
+    "category": "Brand strategy, digital agency and account management",
+    "location": "ID",
+    "careers_url": "https://www.vml.com/indonesia/careers",
+    "ats_if_known": "Greenhouse is verified at VML/WPP group level. Exact Indonesia tenant unverified.",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Talent Acquisition Partner Indonesia",
+      "Account Director",
+      "Strategy Director"
+    ]
+  },
+  {
+    "company": "AnyMind Group",
+    "category": "Digital marketing solutions, account strategy and creator commerce",
+    "location": "ID",
+    "careers_url": "https://anymindgroup.com/id/career/",
+    "ats_if_known": "Greenhouse, verified tenant adasiaholdings",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Indonesia Talent Acquisition Specialist",
+      "Account Strategy Manager",
+      "Marketing Solutions Director"
+    ]
+  },
+  {
+    "company": "Hiip Indonesia",
+    "category": "Influencer marketing and creative campaign strategy",
+    "location": "ID",
+    "careers_url": "https://careers.smartrecruiters.com/Hiip",
+    "ats_if_known": "SmartRecruiters career board. The sampled Indonesia opening used direct employer intake.",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Creative Strategy Lead",
+      "Campaign Manager",
+      "People and Talent Specialist"
+    ]
+  },
+  {
+    "company": "Vero",
+    "category": "Communications consultancy, media relations and influencer marketing",
+    "location": "ID",
+    "careers_url": "https://vero-asean.com/careers/",
+    "ats_if_known": null,
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Indonesia Talent Acquisition Lead",
+      "Integrated Brand Communications Account Director",
+      "Media Relations Lead"
+    ]
+  },
+  {
+    "company": "Dreambox Group",
+    "category": "Brand strategy, digital experience and creator campaign agency",
+    "location": "ID",
+    "careers_url": "https://www.dreamboxgroup.com/careers?type=internship",
+    "ats_if_known": "First-party careers and application pages",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "People Operations Lead",
+      "Account Director",
+      "Brand Strategy Lead"
+    ]
+  },
+  {
+    "company": "FINN Partners",
+    "category": "B2B public relations and integrated marketing",
+    "location": "SG",
+    "careers_url": "https://www.finnpartners.com/sg/careers/open-positions/",
+    "ats_if_known": "JazzHR (applytojob.com)",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Talent Acquisition Manager APAC",
+      "Director of Integrated Communications",
+      "B2B PR Account Director"
+    ]
+  },
+  {
+    "company": "Real Chemistry",
+    "category": "Healthcare PR, communications and marketing consultancy",
+    "location": "SG",
+    "careers_url": "https://job-boards.greenhouse.io/realchemistry",
+    "ats_if_known": "Greenhouse",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Talent Acquisition Partner APAC",
+      "Singapore Communications Account Director",
+      "Healthcare Communications Practice Lead"
+    ]
+  },
+  {
+    "company": "PRecious Communications",
+    "category": "PR and client services",
+    "location": "SG",
+    "careers_url": "https://preciouscomms.recruitee.com/",
+    "ats_if_known": "Recruitee",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "People and Culture Manager",
+      "Public Relations and Client Services Manager",
+      "Account Director"
+    ]
+  },
+  {
+    "company": "Creative For More",
+    "category": "Cross-border growth and digital marketing agency",
+    "location": "SG",
+    "careers_url": "https://www.internsg.com/job/creative-for-more-pte-ltd-digital-marketing-intern-immediate-start-2/",
+    "ats_if_known": "Tally form in the sampled employer advert",
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Account Manager",
+      "Digital Marketing Lead",
+      "Growth Strategy Lead",
+      "People Operations Manager"
+    ]
+  },
+  {
+    "company": "Redhill",
+    "category": "Public relations and strategic communications agency",
+    "location": "SG",
+    "careers_url": "https://redhill.world/careers/",
+    "ats_if_known": null,
+    "timing_status": null,
+    "target_outreach_titles": [
+      "People and Talent Manager",
+      "Singapore Account Director",
+      "Communications Practice Lead"
+    ]
+  },
+  {
+    "company": "FY Advertisement",
+    "category": "Cross-border digital marketing and content agency",
+    "location": "SG",
+    "careers_url": "https://www.internsg.com/job/fy-advertisement-pte-ltd-fy-advertisement-pte-ltd-content-team-intern/",
+    "ats_if_known": null,
+    "timing_status": null,
+    "target_outreach_titles": [
+      "Content Team Lead",
+      "Creative Director",
+      "Talent Acquisition Specialist"
+    ]
+  }
+]

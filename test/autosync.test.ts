@@ -208,7 +208,7 @@ test("a full run where every board failed (offline at login) does not count as f
   const c = clock(Date.now()), f = fakeSpawn();
   fullSyncAgo(25 * H, c);
   const r = await withSources(async () => { throw new Error("getaddrinfo ENOTFOUND"); }, () => sync({ feeds: false }));
-  assert.ok(r.boards > 100);
+  assert.ok(r.boards >= 20);
   assert.equal(r.ok, 0);
   assert.ok(c.t - Date.parse(db.jobStats().lastSync!) < 60_000, "failures stamp last_sync too");
   const h = startAutoSync({ now: c.now, spawnSync: f.spawnSync });

@@ -1,5 +1,5 @@
 /**
- * Optional budget-guarded JSearch (RapidAPI) wide-net search source (GET https://jsearch.p.rapidapi.com/search).
+ * Optional budget-guarded JSearch (RapidAPI) wide-net search source (GET https://jsearch.p.rapidapi.com/search-v2).
  * Skips with 0 network calls when JSEARCH_API_KEY is unset or monthly cap (190 requests) is reached.
  */
 import type { NormalizedJob } from "../types.js";
@@ -7,7 +7,7 @@ import { canSpend, recordSpend } from "../db.js";
 import { detectRemote, htmlToText, salaryFromDescription, salaryProps, toIso } from "../text.js";
 import { getJson, mapSafe, str } from "./http.js";
 
-const ENDPOINT = "https://jsearch.p.rapidapi.com/search";
+const ENDPOINT = "https://jsearch.p.rapidapi.com/search-v2";
 export const MAX_PER_RUN = 5;
 
 export interface JSearchQuery {
@@ -63,7 +63,8 @@ export async function fetchFeed(opts?: { queries?: JSearchQuery[] }): Promise<No
     });
     recordSpend("jsearch", 1);
 
-    const jobs = mapSafe<any, NormalizedJob>(res?.data, j => {
+    const rawJobs = Array.isArray(res?.data) ? res.data : (res?.data as { jobs?: unknown } | undefined)?.jobs;
+    const jobs = mapSafe<any, NormalizedJob>(rawJobs, j => {
       if (!j || typeof j !== "object" || !j.job_id || !j.job_title) return undefined;
       const applyUrl = str(j.job_apply_link || j.job_google_link).trim();
       if (!applyUrl.startsWith("http")) return undefined;

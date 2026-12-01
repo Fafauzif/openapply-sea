@@ -195,24 +195,26 @@ test("jsearch: normalizes GET /search results, caps at 5 queries per run, and in
     requests.push({ url, headers });
     return new Response(JSON.stringify({
       status: "OK",
-      data: [
-        {
-          job_id: `js-${requests.length}`,
-          employer_name: "Kearney",
-          job_title: "Management Consulting Intern",
-          job_employment_type: "INTERN",
-          job_apply_link: `https://example.com/jobs/${requests.length}`,
-          job_description: "<p>Support consulting engagements in Jakarta.</p>",
-          job_is_remote: false,
-          job_posted_at_datetime_utc: "2026-11-27T12:00:00.000Z",
-          job_city: "Jakarta",
-          job_state: "Jakarta",
-          job_country: "ID",
-          job_min_salary: 6000000,
-          job_max_salary: 9000000,
-          job_salary_currency: "IDR",
-        },
-      ],
+      data: {
+        jobs: [
+          {
+            job_id: `js-${requests.length}`,
+            employer_name: "Kearney",
+            job_title: "Management Consulting Intern",
+            job_employment_type: "INTERN",
+            job_apply_link: `https://example.com/jobs/${requests.length}`,
+            job_description: "<p>Support consulting engagements in Jakarta.</p>",
+            job_is_remote: false,
+            job_posted_at_datetime_utc: "2026-11-27T12:00:00.000Z",
+            job_city: "Jakarta",
+            job_state: "Jakarta",
+            job_country: "ID",
+            job_min_salary: 6000000,
+            job_max_salary: 9000000,
+            job_salary_currency: "IDR",
+          },
+        ],
+      },
     }), { status: 200 });
   }) as typeof fetch;
 
@@ -225,7 +227,7 @@ test("jsearch: normalizes GET /search results, caps at 5 queries per run, and in
 
   assert.equal(requests.length, 5, "must cap JSearch at 5 queries per run");
   const u = new URL(requests[0].url);
-  assert.equal(u.origin + u.pathname, "https://jsearch.p.rapidapi.com/search");
+  assert.equal(u.origin + u.pathname, "https://jsearch.p.rapidapi.com/search-v2");
   assert.equal(u.searchParams.get("query"), "consulting intern 0");
   assert.equal(u.searchParams.get("country"), "id");
   assert.equal(u.searchParams.get("date_posted"), "month");

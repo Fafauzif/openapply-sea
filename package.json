@@ -13,9 +13,9 @@
   "files": ["dist", "data", "templates", "ui", "examples"],
   "engines": { "node": ">=22.5" },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/cli.js dist/mcp.js",
+    "build": "tsc -p tsconfig.json && node -e \"if(process.platform!=='win32')for(const f of ['dist/cli.js','dist/mcp.js'])require('fs').chmodSync(f,0o755)\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test 'test/**/*.test.ts'",
+    "test": "node --import tsx --test test/**/*.test.ts",
     "mcp": "tsx src/mcp.ts",
     "cli": "tsx src/cli.ts"
   },

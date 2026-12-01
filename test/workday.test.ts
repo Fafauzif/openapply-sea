@@ -13,6 +13,7 @@ const { sync } = await import("../src/sync.js");
 const { fetchFullDescription, getJobFull } = await import("../src/details.js");
 const { discoverCompany, workdayBoardsFromIndex } = await import("../src/discover.js");
 const engine = await import("../src/apply/engine.js");
+const { adapterFor } = await import("../src/apply/detect.js");
 const db = await import("../src/db.js");
 
 /** Recorded from nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite on 2026-11-02 (facets and similarJobs dropped). */
@@ -292,19 +293,19 @@ test("workdayBoardsFromIndex: tenants named in indexed postings' links or text, 
   ]); // NVIDIA is already in the user's boards.json
 });
 
-test("Workday forms are refused before any browser opens: inspect and fill say apply in your own browser", async () => {
+test("Workday forms route to the workday adapter instead of hard-throwing before browser opens", () => {
   const base = { company: "Acme", title: "PM", location: "NYC", remote: false, description: "PM." };
   const url = "https://acme.wd1.myworkdayjobs.com/en-US/AcmeCareers/job/NYC/PM_R7";
+  const siteUrl = "https://wd3.myworkdaysite.com/recruiting/acme/External/job/NYC/PM_R8";
   const ids = ["workday:acme.wd1/AcmeCareers:PM_R7", "remotive:remotive:wdjobs", "remotive:remotive:wdsite"];
   db.upsertJobs([
     { ...base, id: ids[0], ats: "workday", boardSlug: "acme.wd1/AcmeCareers", url, applyUrl: url },
-    // feed roles whose apply link is a Workday form: refused on the URL, not the ats
     { ...base, id: ids[1], ats: "remotive", boardSlug: "remotive", url: "https://remotive.com/x", applyUrl: url },
-    { ...base, id: ids[2], ats: "remotive", boardSlug: "remotive", url: "https://remotive.com/y", applyUrl: "https://wd3.myworkdaysite.com/recruiting/acme/External/job/NYC/PM_R8" },
+    { ...base, id: ids[2], ats: "remotive", boardSlug: "remotive", url: "https://remotive.com/y", applyUrl: siteUrl },
   ]);
+  assert.equal(adapterFor(url), "workday");
+  assert.equal(adapterFor(siteUrl), "workday");
   for (const id of ids) {
-    await assert.rejects(engine.inspectForm(id), /does not fill Workday forms/, id);
-    await assert.rejects(engine.fillForm(id), /does not fill Workday forms/, id);
     assert.equal(engine.canSubmit(id), false);
   }
 });

@@ -249,6 +249,9 @@ export interface FormInspection {
 
 export interface FillResult {
   jobId: string;
+  status?: "filled" | "login_required";
+  url?: string;
+  message?: string;
   filled: Array<{ key: string; label: string; value: string }>;
   skipped: Array<{ key: string; label: string; reason: string }>;
   /** Required fields with no answer or no file. Approve and submit refuse while any remain. */
@@ -257,6 +260,7 @@ export interface FillResult {
   failed: string[];
   screenshot?: string;
   confirmationCode: string;
+  approvalCode?: string;
   captchaDetected: boolean;
 }
 

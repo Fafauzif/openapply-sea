@@ -18,16 +18,19 @@ import { thankYouVisible } from "./adapters/common.js";
 import { generic } from "./adapters/generic.js";
 import { greenhouse } from "./adapters/greenhouse.js";
 import { lever } from "./adapters/lever.js";
+import { workday } from "./adapters/workday.js";
 import { closeBrowser, closePage, fullPageShot, openPage, pageFor } from "./browser.js";
 import { detectCaptcha } from "./captcha.js";
-import { adapterFor, isWorkday, refineForPage, type AdapterName } from "./detect.js";
+import { adapterFor, detectLoginWall, refineForPage, type AdapterName } from "./detect.js";
 import { suggest, type MapContext } from "./fieldmap.js";
 
 export { closeBrowser };
 
-const ADAPTERS: Record<AdapterName, Adapter> = { greenhouse, lever, ashby, generic };
+const ADAPTERS: Record<AdapterName, Adapter> = { greenhouse, lever, ashby, workday, generic };
 /** Which adapter drove each open job page (fill and submit must agree). */
 const used = new Map<string, Adapter>();
+/** Jobs paused at a login wall with their browser tab kept open for the user to sign in and resume. */
+const awaitingLogin = new Set<string>();
 
 /**
  * The fill a confirmation code belongs to. Submit only acts on the exact fill the user approved:
@@ -52,17 +55,11 @@ function jobOrThrow(jobId: string): Job {
   return job;
 }
 
-/** Workday forms sit behind a per-employer Workday account and a multi-page wizard: OpenApply does not drive them. */
-function assertFormSupported(jobId: string): void {
-  const job = db.getJob(jobId);
-  if (job && (job.ats === "workday" || isWorkday(job.applyUrl || job.url))) {
-    throw new Error(`OpenApply does not fill Workday forms. Open ${job.applyUrl || job.url} and apply in your own browser, then record it with update_application (status submitted) or log_applied_offsite.`);
-  }
-}
-
 async function open(job: Job): Promise<{ page: Page; adapter: Adapter }> {
   let name = adapterFor(job.applyUrl || job.url);
-  const page = await pageFor(job.id, ADAPTERS[name].applyUrl(job));
+  const existing = awaitingLogin.has(job.id) ? openPage(job.id) : undefined;
+  awaitingLogin.delete(job.id);
+  const page = existing ?? await pageFor(job.id, ADAPTERS[name].applyUrl(job));
   name = await refineForPage(page, name);
   used.set(job.id, ADAPTERS[name]);
   return { page, adapter: ADAPTERS[name] };
@@ -112,7 +109,6 @@ export function inspectForm(jobId: string): Promise<FormInspection> {
 
 async function inspectInner(jobId: string): Promise<FormInspection> {
   const job = jobOrThrow(jobId);
-  assertFormSupported(jobId);
   if (tickets.has(jobId)) voidApproval(jobId); // re-opening the form wipes what was filled
   const { page, adapter } = await open(job);
   const fields = withSuggestions(await adapter.discover(page), context(jobId));
@@ -132,13 +128,14 @@ export function fillForm(jobId: string, answers: Record<string, string> = {}, re
   // Take the lock first so a racing submit queues behind this fill. Required form questions nobody answered
   // become TODOs, so the gate in fillInner refuses instead of leaving them blank.
   return exclusive(jobId, async () => {
-    assertFormSupported(jobId); // before the pack or a browser is touched
     assertNotDuplicate(jobId, force); // the same role already went in under another job id: before the pack is touched
     assertOwnResume(jobId); // before the form or the pack is touched
     await alignPackInner(jobId, answers);
     return fillInner(jobId, answers, remember);
   });
 }
+
+export const fillApplication = fillForm;
 
 async function fillInner(jobId: string, answers: Record<string, string>, remember: boolean): Promise<FillResult> {
   const job = jobOrThrow(jobId);
@@ -151,6 +148,23 @@ async function fillInner(jobId: string, answers: Record<string, string>, remembe
   if (todos.length) throw new Error(`Cannot fill ${jobId}: unfinished answers (TODO or blank): ${todos.join(", ")}. Finish them first.`);
   voidApproval(jobId);
   const { page, adapter } = await open(job);
+  if (await detectLoginWall(page)) {
+    awaitingLogin.add(jobId);
+    db.setApplication(jobId, { status: "needs_human", confirmationCode: undefined });
+    db.addEvent(jobId, "login_required", JSON.stringify({ url: page.url() }));
+    return {
+      jobId,
+      status: "login_required",
+      url: page.url(),
+      message: `Login required at ${page.url()}. Sign in using the open browser window, then run fill_application again to resume.`,
+      filled: [],
+      skipped: [],
+      blanks: [],
+      failed: [],
+      confirmationCode: "",
+      captchaDetected: false,
+    };
+  }
   const fields = withSuggestions(await adapter.discover(page), ctx);
   const files = ctx.files;
   const filled: FillResult["filled"] = [];
@@ -200,7 +214,7 @@ async function fillInner(jobId: string, answers: Record<string, string>, remembe
     const saved = Object.fromEntries(Object.entries(answers).map(([k, v]) => [byKey.get(k) ?? k, v]));
     saveProfile({ savedAnswers: saved });
   }
-  return { jobId, filled, skipped, blanks, failed, screenshot: shot, confirmationCode, captchaDetected: captcha.interactive };
+  return { jobId, status: "filled", url: page.url(), filled, skipped, blanks, failed, screenshot: shot, confirmationCode, approvalCode: confirmationCode, captchaDetected: captcha.interactive };
 }
 
 type Outcome = { kind: "submitted" | "captcha" | "timeout" } | { kind: "rejected"; why: string };

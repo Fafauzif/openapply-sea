@@ -16,12 +16,14 @@ export function loadProfile(): Profile | undefined {
   return readJson<Profile>(paths.profile);
 }
 
-const TARGET_LISTS = ["titles", "keywords", "locations", "excludeCompanies", "excludeKeywords", "seniority"] as const;
+const TARGET_LISTS = ["titles", "keywords", "locations", "excludeCompanies", "excludeKeywords", "seniority", "excludeTracks"] as const;
+const TIER_LISTS = ["tier1Consulting", "tier1Mnc", "tier2SeaTech"] as const;
+const MERGE_KEYS = new Set(["targets", "eeo", "savedAnswers", "workAuthByCountry", "sponsorshipByCountry", "academicAvailability"]);
 
 /** A plain string where a list is expected becomes a one-element (comma-split) array. */
-function normalizeTargets(t: Record<string, any>): Record<string, any> {
-  const out = { ...t };
-  for (const k of TARGET_LISTS) {
+function normalizeListFields(objIn: Record<string, any>, keys: readonly string[]): Record<string, any> {
+  const out = { ...objIn };
+  for (const k of keys) {
     const v = out[k];
     if (typeof v === "string") out[k] = splitCommas(v);
     else if (v === null) delete out[k];
@@ -29,9 +31,20 @@ function normalizeTargets(t: Record<string, any>): Record<string, any> {
   return out;
 }
 
+function normalizeTargets(t: Record<string, any>, prevTierCompanies?: Record<string, any>): Record<string, any> {
+  const out = normalizeListFields(t, TARGET_LISTS);
+  if (out.tierCompanies === null) {
+    delete out.tierCompanies;
+  } else if (out.tierCompanies && typeof out.tierCompanies === "object" && !Array.isArray(out.tierCompanies)) {
+    out.tierCompanies = normalizeListFields({ ...(prevTierCompanies ?? {}), ...out.tierCompanies }, TIER_LISTS);
+  }
+  return out;
+}
+
 /**
- * Shallow merge, except targets / eeo / savedAnswers which merge one level deeper. Arrays are replaced; education is
- * validated first. resumes is replaced as a whole map; defaultResume must name one of its tracks.
+ * Shallow merge, except targets (including targets.tierCompanies) / eeo / savedAnswers / country work-auth &
+ * sponsorship maps / academicAvailability which merge deeper. Arrays are replaced; education is validated first.
+ * resumes is replaced as a whole map; defaultResume must name one of its tracks.
  */
 export function saveProfile(patch: Partial<Profile>): Profile {
   const cur = loadProfile() ?? ({ firstName: "", lastName: "", email: "" } as Profile);
@@ -40,8 +53,12 @@ export function saveProfile(patch: Partial<Profile>): Profile {
     if (v === undefined) continue;
     if (k === "education") { next[k] = normalizeEducation(v); continue; }
     if (k === "resumes") { next[k] = normalizeResumes(v); continue; }
-    const merge = k === "targets" || k === "eeo" || k === "savedAnswers";
-    next[k] = merge && v && typeof v === "object" ? { ...(next[k] ?? {}), ...(k === "targets" ? normalizeTargets(v) : v) } : v;
+    if (MERGE_KEYS.has(k) && v && typeof v === "object" && !Array.isArray(v)) {
+      const patchObj = k === "targets" ? normalizeTargets(v, next[k]?.tierCompanies) : v;
+      next[k] = { ...(next[k] ?? {}), ...patchObj };
+      continue;
+    }
+    next[k] = v;
   }
   if (next.defaultResume != null && !next.resumes?.[next.defaultResume]) {
     throw new Error(`defaultResume "${next.defaultResume}" must name a track in resumes (${Object.keys(next.resumes ?? {}).join(", ") || "none set"})`);
@@ -90,6 +107,22 @@ export function loadResume(): Resume | undefined {
   return readJson<Resume>(paths.resume);
 }
 
+/** Load the master resume for a language ("en" default or "id" translation with English contact fallback). */
+export function loadResumeForLang(lang: "en" | "id"): Resume | undefined {
+  const r = loadResume();
+  if (!r) return undefined;
+  if (lang === "en") return r;
+  const idRes = r.translations?.id;
+  if (!idRes) return undefined;
+  const idContact = Object.fromEntries(
+    Object.entries(idRes.contact ?? {}).filter(([, v]) => v !== undefined && v !== ""),
+  );
+  return {
+    ...idRes,
+    contact: { ...(r.contact ?? {}), ...idContact },
+  };
+}
+
 export function saveResume(r: Resume): void {
   writeJson(paths.resume, normalizeResume(r));
 }
@@ -102,8 +135,7 @@ const obj = (v: unknown): Record<string, any> => (v && typeof v === "object" && 
 const asList = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const splitCommas = (s: string): string[] => s.split(",").map(x => x.trim()).filter(Boolean);
 
-/** Coerce loosely typed input into a well-formed Resume; throw a plain Error when it is unusable. */
-export function normalizeResume(input: unknown): Resume {
+function normalizeResumeCore(input: unknown, allowTranslations: boolean): Resume {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("resume must be an object");
   const r = input as Record<string, any>;
   const name = optStr(r.name)?.trim();
@@ -144,7 +176,18 @@ export function normalizeResume(input: unknown): Resume {
       return { heading: optStr(x.heading) ?? "", items: strList(x.items) };
     });
   }
+  if (allowTranslations && r.translations && typeof r.translations === "object" && !Array.isArray(r.translations)) {
+    const t = obj(r.translations);
+    if (t.id != null) {
+      out.translations = { id: normalizeResumeCore(t.id, false) };
+    }
+  }
   return out;
+}
+
+/** Coerce loosely typed input into a well-formed Resume; throw a plain Error when it is unusable. */
+export function normalizeResume(input: unknown): Resume {
+  return normalizeResumeCore(input, true);
 }
 
 /** What is still needed before the agent can fill an application form. */

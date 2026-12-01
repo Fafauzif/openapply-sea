@@ -2,6 +2,8 @@
 
 export type Ats =
   | "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "workday"
+  /** SEA & enterprise ATSes and search/discovery aggregators. */
+  | "successfactors" | "eightfold" | "breezyhr" | "kalibrr" | "glints" | "icims" | "yello" | "avature" | "exa" | "jsearch"
   /** Aggregated feeds: the apply URL usually points elsewhere. */
   | "remoteok" | "remotive" | "arbeitnow" | "hn" | "himalayas" | "jobicy" | "other";
 
@@ -10,6 +12,8 @@ export interface Board {
   /** Company's slug on that ATS, e.g. greenhouse "stripe", lever "plaid". */
   slug: string;
   company?: string;
+  searchQueries?: string[];
+  tier?: "tier_1_consulting" | "tier_1_mnc" | "tier_2_sea_tech";
 }
 
 /** A posting as produced by a source fetcher, before it reaches the DB. */
@@ -83,6 +87,18 @@ export interface Profile {
   /** Answers reused across every form. */
   workAuthorizedUS?: boolean;
   needsSponsorship?: boolean;
+  /** Per-country work authorization & sponsorship overrides keyed by ISO country code (e.g. "ID", "SG", "MY"). */
+  workAuthByCountry?: Record<string, boolean>;
+  sponsorshipByCountry?: Record<string, boolean>;
+  /** Academic calendar and credentials for internship eligibility forms. */
+  academicAvailability?: {
+    semesterEnd?: string;
+    earliestStartNote?: string;
+    gpa?: string;
+    gpaScale?: string;
+    toeflItp?: string;
+    yearOfStudy?: string;
+  };
   willingToRelocate?: boolean;
   salaryExpectation?: string;
   noticePeriod?: string;
@@ -99,6 +115,8 @@ export interface Profile {
     excludeKeywords?: string[];
     minSalary?: number;
     seniority?: string[];
+    tierCompanies?: { tier1Consulting?: string[]; tier1Mnc?: string[]; tier2SeaTech?: string[] };
+    excludeTracks?: string[];
   };
   /** Free-form Q&A the user has already answered once; reused on future forms. */
   savedAnswers?: Record<string, string>;
@@ -140,6 +158,8 @@ export interface Resume {
   education: Array<{ school: string; degree?: string; location?: string; start?: string; end?: string; details?: string[] }>;
   skills?: string[];
   extras?: Array<{ heading: string; items: string[] }>;
+  /** Language-specific translations of the master resume (e.g. Indonesian "id"). */
+  translations?: { id?: Omit<Resume, "translations"> };
 }
 
 export interface ApplicationPack {

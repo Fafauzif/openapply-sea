@@ -87,3 +87,91 @@ export async function detectLoginWall(page: Page): Promise<boolean> {
     return hasAuthHeading && nonAuthInputs.length <= 1;
   }).catch(() => false);
 }
+
+const APPLY_CTA_RE = /^\s*(apply(\s+(now|here|online|manually|for\s+this\s+(job|position|role)))?|start\s+application|lamar(\s+sekarang)?)\s*$/i;
+const APPLY_PRIORITY_SELS = [
+  '[data-automation-id="adventureButton"]',
+  '[data-automation-id="applyManually"]',
+  'a[data-automation-id="applyButton"]',
+];
+
+/**
+ * If a job URL opens a posting/description page with an "Apply" CTA instead of the form or login wall,
+ * click it once (plus Workday's "Apply Manually" modal if it appears) so the user lands directly on the
+ * application form or sign-in screen. Never clicks quick-submit controls.
+ */
+export async function clickApplyIfLanding(page: Page): Promise<{ clicked: boolean; newPage?: Page }> {
+  if (await detectLoginWall(page)) return { clicked: false };
+
+  const alreadyForm = await page.evaluate(() => {
+    if (document.querySelector('input[type="file"]')) return true;
+    const inputs = Array.from(document.querySelectorAll("form input, form select, form textarea"))
+      .filter(el => {
+        const s = window.getComputedStyle(el);
+        if (s.display === "none" || s.visibility === "hidden" || el.getClientRects().length === 0) return false;
+        const t = (el as HTMLInputElement).type?.toLowerCase();
+        return !["hidden", "submit", "button", "reset", "search"].includes(t);
+      });
+    return inputs.length >= 3;
+  }).catch(() => false);
+  if (alreadyForm) return { clicked: false };
+
+  const findTarget = async () => {
+    for (const sel of APPLY_PRIORITY_SELS) {
+      const loc = page.locator(sel).first();
+      if (await loc.isVisible().catch(() => false)) return loc;
+    }
+    return page.evaluateHandle((reSrc: string) => {
+      const re = new RegExp(reSrc, "i");
+      const els = Array.from(document.querySelectorAll('a, button, [role="button"]'));
+      return els.find(el => {
+        const s = window.getComputedStyle(el);
+        if (s.display === "none" || s.visibility === "hidden" || el.getClientRects().length === 0) return false;
+        const txt = (el.textContent || (el as HTMLElement).getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+        return txt.length > 0 && txt.length <= 45 && re.test(txt);
+      }) ?? null;
+    }, APPLY_CTA_RE.source);
+  };
+
+  const target = await findTarget();
+  const isHandle = !("click" in target);
+  if (isHandle && !(await target.asElement())) {
+    await target.dispose().catch(() => {});
+    return { clicked: false };
+  }
+
+  const label = isHandle
+    ? await target.evaluate(el => (el?.textContent || "").trim()).catch(() => "")
+    : await target.innerText().catch(() => "");
+  if (label && isQuickSubmitControl(label)) {
+    if (isHandle) await target.dispose().catch(() => {});
+    return { clicked: false };
+  }
+
+  const popupPromise = page.context().waitForEvent("page", { timeout: 3000 }).catch(() => undefined);
+  if (isHandle) {
+    await target.asElement()!.click({ timeout: 5000 }).catch(() => {});
+    await target.dispose().catch(() => {});
+  } else {
+    await target.click({ timeout: 5000 }).catch(() => {});
+  }
+
+  const newPage = await popupPromise;
+  if (newPage) {
+    await newPage.waitForLoadState("domcontentloaded", { timeout: 15_000 }).catch(() => {});
+    await newPage.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+    return { clicked: true, newPage };
+  }
+
+  await page.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+
+  // Workday often opens an "Autofill with Resume / Apply Manually" modal after clicking Apply.
+  const wdManual = page.locator('[data-automation-id="applyManually"]').first();
+  if (await wdManual.isVisible().catch(() => false)) {
+    await wdManual.click({ timeout: 5000 }).catch(() => {});
+    await page.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+  }
+  return { clicked: true };
+}

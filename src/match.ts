@@ -19,6 +19,7 @@ interface Ctx {
   bulletTerms: string[];        // significant terms from resume bullets
   locations: string[];
   remoteOk: boolean;
+  excludeOverseasOnsite: boolean;
   seniority: number[];
   isInternTarget: boolean;
   targetsTechOrAudit: boolean;
@@ -60,6 +61,7 @@ function buildCtx(profile?: Profile, resume?: Resume): Ctx {
   return {
     titles, titlesInferred: inferred, keywords, bulletTerms, locations,
     remoteOk: t.remoteOk ?? true,
+    excludeOverseasOnsite: !!t.excludeOverseasOnsite,
     seniority: rawSeniority.map(levelOf).filter((n): n is number => n !== undefined),
     isInternTarget: rawSeniority.some(s => /\b(intern|internship|magang)\b/i.test(s)),
     targetsTechOrAudit: rawTitles.some(title => TECH_OR_AUDIT_RE.test(title)),
@@ -130,6 +132,18 @@ function remoteRegion(loc: string, c: Ctx): "fits" | "outside" | "unknown" {
   return "unknown";
 }
 
+/** True when a non-remote job's stated location is outside the user's target locations. */
+export function isOutsideOnsite(job: Job, profile?: Profile): boolean {
+  const loc = (job.location || "").toLowerCase().trim();
+  if (job.remote || !loc || /\bremote\b/i.test(loc)) return false;
+  let targets = list(profile?.targets?.locations).map(l => l.toLowerCase()).filter(l => l !== "remote");
+  if (!targets.length && profile?.location) targets = [profile.location.split(",")[0].trim().toLowerCase()];
+  if (!targets.length) return false;
+  if (targets.some(l => loc.includes(l))) return false;
+  if (targets.some(l => ID_LOC_RE.test(l)) && ID_LOC_RE.test(loc)) return false;
+  return true;
+}
+
 export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume | undefined): MatchResult {
   const c = ctxFor(profile, resume);
   const reasons: string[] = [];
@@ -137,6 +151,9 @@ export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume 
   const textLow = `${job.title} ${job.department ?? ""} ${job.description}`.toLowerCase();
 
   // hard exclusions
+  if (c.excludeOverseasOnsite && isOutsideOnsite(job, profile)) {
+    return { job, score: 0, reasons: [`Excluded non-remote overseas role (${job.location})`] };
+  }
   const co = c.excludeCompanies.find(x => job.company.toLowerCase().includes(x));
   if (co) return { job, score: 0, reasons: [`Excluded company: ${co}`] };
   const kw = c.excludeKeywords.find(x => hasWord(textLow, x));

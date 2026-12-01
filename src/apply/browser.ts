@@ -105,6 +105,12 @@ export function browserContext(): Promise<BrowserContext> {
   return ctx;
 }
 
+/** Track a newly opened popup/tab as the active page for a job. */
+export function trackPage(jobId: string, page: Page): void {
+  ours.add(page);
+  pages.set(jobId, page);
+}
+
 /** The open page for a job, if it is still alive. */
 export function openPage(jobId: string): Page | undefined {
   const p = pages.get(jobId);

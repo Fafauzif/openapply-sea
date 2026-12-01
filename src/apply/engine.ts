@@ -19,9 +19,9 @@ import { generic } from "./adapters/generic.js";
 import { greenhouse } from "./adapters/greenhouse.js";
 import { lever } from "./adapters/lever.js";
 import { workday } from "./adapters/workday.js";
-import { closeBrowser, closePage, fullPageShot, openPage, pageFor } from "./browser.js";
+import { closeBrowser, closePage, fullPageShot, openPage, pageFor, trackPage } from "./browser.js";
 import { detectCaptcha } from "./captcha.js";
-import { adapterFor, detectLoginWall, isQuickSubmitControl, refineForPage, type AdapterName } from "./detect.js";
+import { adapterFor, clickApplyIfLanding, detectLoginWall, isQuickSubmitControl, refineForPage, type AdapterName } from "./detect.js";
 import { suggest, type MapContext } from "./fieldmap.js";
 
 export { closeBrowser };
@@ -57,8 +57,15 @@ function jobOrThrow(jobId: string): Job {
 
 async function open(job: Job): Promise<{ page: Page; adapter: Adapter }> {
   const existing = awaitingLogin.has(job.id) ? openPage(job.id) : undefined;
-  const page = existing ?? await pageFor(job.id, ADAPTERS[adapterFor(job.applyUrl || job.url)].applyUrl(job));
-  let name = adapterFor(existing ? page.url() : (job.applyUrl || job.url));
+  let page = existing ?? await pageFor(job.id, ADAPTERS[adapterFor(job.applyUrl || job.url)].applyUrl(job));
+  if (!existing) {
+    const clicked = await clickApplyIfLanding(page);
+    if (clicked.newPage) {
+      page = clicked.newPage;
+      trackPage(job.id, page);
+    }
+  }
+  let name = adapterFor(page.url());
   name = await refineForPage(page, name);
   used.set(job.id, ADAPTERS[name]);
   return { page, adapter: ADAPTERS[name] };
@@ -148,6 +155,7 @@ async function fillInner(jobId: string, answers: Record<string, string>, remembe
   voidApproval(jobId);
   const { page, adapter } = await open(job);
   if (await detectLoginWall(page)) {
+    await page.bringToFront().catch(() => {});
     awaitingLogin.add(jobId);
     db.setApplication(jobId, { status: "needs_human", confirmationCode: undefined });
     db.addEvent(jobId, "login_required", JSON.stringify({ url: page.url() }));
@@ -196,6 +204,7 @@ async function fillInner(jobId: string, answers: Record<string, string>, remembe
   }
 
   const captcha = await detectCaptcha(page);
+  if (captcha.interactive) await page.bringToFront().catch(() => {});
   if (captcha.invisible && !captcha.interactive) {
     skipped.push({ key: "captcha", label: "CAPTCHA", reason: `hasInvisibleCaptcha (${captcha.kinds.join(", ")}): background check only, usually passes in a real browser` });
   }

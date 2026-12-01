@@ -3,7 +3,7 @@ import { z } from "zod";
 import * as db from "./db.js";
 import { loadProfile, saveProfile, loadResume, saveResume, profileStatus } from "./profile.js";
 import { importResume } from "./resume-import.js";
-import { listMatches } from "./match.js";
+import { isOutsideOnsite, listMatches } from "./match.js";
 import { tailoringBrief, savePack, loadPack } from "./tailor.js";
 import { inspectForm, fillForm, submitForm, closeBrowser } from "./apply/engine.js";
 import { saveJob, updateStatus, pipeline } from "./track.js";
@@ -124,9 +124,13 @@ export function registerTools(server: McpServer): void {
     },
     annotations: RO,
   }, wrap((f) => {
+    const profile = loadProfile();
     const r = db.searchJobs(f);
+    const jobs = profile?.targets?.excludeOverseasOnsite && !f.location
+      ? r.jobs.filter(j => !isOutsideOnsite(j, profile))
+      : r.jobs;
     const rows = appliedRows();
-    return { total: r.total, jobs: r.jobs.map(j => ({ ...brief(j), ...priorFields(j, rows) })) };
+    return { total: jobs.length, jobs: jobs.map(j => ({ ...brief(j), ...priorFields(j, rows) })) };
   }));
 
   server.registerTool("get_job", {

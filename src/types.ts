@@ -111,6 +111,8 @@ export interface Profile {
     keywords?: string[];
     locations?: string[];
     remoteOk?: boolean;
+    /** When true, hard-exclude non-remote roles outside the user's target locations (e.g. overseas on-site). */
+    excludeOverseasOnsite?: boolean;
     excludeCompanies?: string[];
     excludeKeywords?: string[];
     minSalary?: number;

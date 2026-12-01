@@ -244,3 +244,23 @@ test("Regression: listMatches surfaces Indonesian magang and Tier-1 adjacent rol
     closeDb();
   }
 });
+
+test("excludeOverseasOnsite hard-excludes non-remote overseas roles while keeping domestic and remote roles", () => {
+  const gradOnlyProfile: Profile = {
+    ...seaProfile,
+    targets: {
+      ...seaProfile.targets,
+      locations: ["Jakarta", "Greater Jakarta", "Depok", "Indonesia", "Remote"],
+      excludeOverseasOnsite: true,
+    },
+  };
+  const sgOnsite = scoreJob(makeJob("eo1", "Communications Intern", { company: "Temasek", location: "Singapore", remote: false }), gradOnlyProfile, undefined);
+  const myOnsite = scoreJob(makeJob("eo2", "Strategy Intern", { location: "Kuala Lumpur, Malaysia", remote: false }), gradOnlyProfile, undefined);
+  const sgRemote = scoreJob(makeJob("eo3", "Strategy Intern", { location: "Singapore", remote: true }), gradOnlyProfile, undefined);
+  const jktOnsite = scoreJob(makeJob("eo4", "Strategy Intern", { location: "Jakarta, Indonesia", remote: false }), gradOnlyProfile, undefined);
+
+  assert.equal(sgOnsite.score, 0, "Singapore on-site must be excluded when excludeOverseasOnsite is true");
+  assert.equal(myOnsite.score, 0, "Malaysia on-site must be excluded when excludeOverseasOnsite is true");
+  assert.ok(sgRemote.score > 40, `Remote role should stay eligible, got ${sgRemote.score}`);
+  assert.ok(jktOnsite.score > 40, `Jakarta on-site should stay eligible, got ${jktOnsite.score}`);
+});

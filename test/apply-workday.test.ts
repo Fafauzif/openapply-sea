@@ -76,6 +76,18 @@ const APPLY_HTML = `<!doctype html>
 </body>
 </html>`;
 
+const LANDING_HTML = `<!doctype html>
+<html>
+<head><title>Job Details - Acme</title></head>
+<body>
+  <main>
+    <h1>Product Intern</h1>
+    <p>Join Acme in Jakarta.</p>
+    <a href="/workday/login" data-automation-id="adventureButton">Apply</a>
+  </main>
+</body>
+</html>`;
+
 let server: Server;
 let base = "";
 
@@ -83,6 +95,7 @@ before(async () => {
   server = createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0];
     res.setHeader("content-type", "text/html; charset=utf-8");
+    if (path === "/workday/job") return res.end(LANDING_HTML);
     if (path === "/workday/login") return res.end(LOGIN_HTML);
     if (path === "/workday/apply") return res.end(APPLY_HTML);
     res.end("<!doctype html><title>blank</title>");
@@ -189,4 +202,35 @@ test("Workday login wall returns login_required, keeps page open, and resumes fi
   assert.equal(state.cvCount, 1);
   assert.equal(state.submitted, false, "must stop before Submit");
   assert.equal(state.quickClicked, false, "must never auto-click quick-submit control");
+});
+
+test("Landing page with Apply button auto-clicks Apply and immediately pauses at login_required", async () => {
+  const id = "workday:acme.wd1/AcmeCareers:PM_LANDING";
+  db.upsertJobs([{
+    id,
+    ats: "workday",
+    boardSlug: "acme.wd1/AcmeCareers",
+    company: "Acme",
+    title: "Product Intern Landing",
+    location: "Jakarta",
+    remote: false,
+    description: "Product intern role.",
+    url: `${base}/workday/job`,
+    applyUrl: `${base}/workday/job`,
+  }]);
+  const dir = packDir(id);
+  writeFileSync(join(dir, "resume.pdf"), PDF);
+  writeFileSync(join(dir, "pack.json"), JSON.stringify({
+    jobId: id,
+    resume: { name: "Test Person", contact: {}, experience: [], education: [] },
+    answers: {},
+    resumePdf: join(dir, "resume.pdf"),
+    warnings: [],
+    createdAt: new Date().toISOString(),
+  }));
+
+  const res = await engine.fillApplication(id);
+  assert.equal(res.status, "login_required");
+  assert.match(res.url ?? "", /\/workday\/login$/);
+  assert.ok(openPage(id), "browser page stays open at login screen");
 });

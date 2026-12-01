@@ -21,7 +21,7 @@ import { lever } from "./adapters/lever.js";
 import { workday } from "./adapters/workday.js";
 import { closeBrowser, closePage, fullPageShot, openPage, pageFor } from "./browser.js";
 import { detectCaptcha } from "./captcha.js";
-import { adapterFor, detectLoginWall, refineForPage, type AdapterName } from "./detect.js";
+import { adapterFor, detectLoginWall, isQuickSubmitControl, refineForPage, type AdapterName } from "./detect.js";
 import { suggest, type MapContext } from "./fieldmap.js";
 
 export { closeBrowser };
@@ -56,10 +56,9 @@ function jobOrThrow(jobId: string): Job {
 }
 
 async function open(job: Job): Promise<{ page: Page; adapter: Adapter }> {
-  let name = adapterFor(job.applyUrl || job.url);
   const existing = awaitingLogin.has(job.id) ? openPage(job.id) : undefined;
-  awaitingLogin.delete(job.id);
-  const page = existing ?? await pageFor(job.id, ADAPTERS[name].applyUrl(job));
+  const page = existing ?? await pageFor(job.id, ADAPTERS[adapterFor(job.applyUrl || job.url)].applyUrl(job));
+  let name = adapterFor(existing ? page.url() : (job.applyUrl || job.url));
   name = await refineForPage(page, name);
   used.set(job.id, ADAPTERS[name]);
   return { page, adapter: ADAPTERS[name] };
@@ -165,6 +164,7 @@ async function fillInner(jobId: string, answers: Record<string, string>, remembe
       captchaDetected: false,
     };
   }
+  awaitingLogin.delete(jobId);
   const fields = withSuggestions(await adapter.discover(page), ctx);
   const files = ctx.files;
   const filled: FillResult["filled"] = [];
@@ -177,6 +177,7 @@ async function fillInner(jobId: string, answers: Record<string, string>, remembe
   // Files first: Lever parses the resume and may prefill fields we then overwrite.
   const ordered = [...fields.filter(f => f.type === "file"), ...fields.filter(f => f.type !== "file")];
   for (const f of ordered) {
+    if (isQuickSubmitControl(f.label)) { skip(f, "quick-submit control guarded"); continue; }
     if (!f.suggested) {
       if (!f.required) { skip(f, "optional, no answer"); continue; }
       skip(f, f.type === "file" ? "no file for this upload (resume PDF missing?)" : "required, no answer: ask the user");

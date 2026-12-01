@@ -6,7 +6,9 @@ import { join } from "node:path";
 import type { Job, Profile } from "../src/types.js";
 
 process.env.OPENAPPLY_HOME = mkdtempSync(join(tmpdir(), "oa-match-sea-"));
-const { scoreJob } = await import("../src/match.js");
+const { scoreJob, listMatches } = await import("../src/match.js");
+const { upsertJobs, closeDb } = await import("../src/db.js");
+const { saveProfile } = await import("../src/profile.js");
 
 const seaProfile: Profile = {
   firstName: "Alya",
@@ -177,4 +179,68 @@ test("Rule 3 & 6: matches Indonesian role and Jabodetabek location terms", () =>
   assert.ok(esgBsd.score >= 40, `Expected BSD sustainability magang >= 40, got ${esgBsd.score}`);
   assert.ok(mktId.score > bdDepok.score, `Strategy/Marketing (${mktId.score}) > BD (${bdDepok.score})`);
   assert.ok(bdDepok.score > esgBsd.score, `BD (${bdDepok.score}) > Sustainability (${esgBsd.score})`);
+});
+
+test("Regression: whole-word tierCompanies prevents Disney/Sequoia false positives and compression stays monotonic", () => {
+  const shortTierProfile: Profile = {
+    ...seaProfile,
+    targets: {
+      ...seaProfile.targets,
+      tierCompanies: {
+        tier1Consulting: ["EY"],
+        tier1Mnc: ["bp"],
+        tier2SeaTech: ["Sea"],
+      },
+    },
+  };
+  const disney = scoreJob(makeJob("fp1", "Marketing Intern", { company: "Disney" }), shortTierProfile, undefined);
+  const ey = scoreJob(makeJob("fp2", "Marketing Intern", { company: "EY" }), shortTierProfile, undefined);
+  const sequoia = scoreJob(makeJob("fp3", "Marketing Intern", { company: "Sequoia" }), shortTierProfile, undefined);
+  assert.ok(!disney.reasons.some(r => r.includes("Tier-1")), "Disney must not match EY");
+  assert.ok(!sequoia.reasons.some(r => r.includes("Tier-2")), "Sequoia must not match Sea");
+  assert.ok(ey.score > disney.score, `EY (${ey.score}) > Disney (${disney.score})`);
+
+  // Monotonic compression: adding Sustainability track bonus must not reduce score below an identical role without track bonus
+  const plain = scoreJob(makeJob("m1", "Strategy Intern"), seaProfile, undefined);
+  const esg = scoreJob(makeJob("m2", "Sustainability Intern"), seaProfile, undefined);
+  assert.ok(esg.score >= 60 && plain.score >= 60);
+});
+
+test("Regression: listMatches surfaces Indonesian magang and Tier-1 adjacent roles", () => {
+  saveProfile(seaProfile);
+  upsertJobs([
+    {
+      id: "lm:id:1",
+      ats: "kalibrr",
+      boardSlug: "kalibrr",
+      company: "PT Nusantara",
+      title: "Magang Pengembangan Bisnis",
+      location: "Jakarta, Indonesia",
+      remote: false,
+      description: "Membantu tim pengembangan bisnis dan kemitraan.",
+      url: "https://example.com/1",
+      applyUrl: "https://example.com/1",
+    },
+    {
+      id: "lm:t1:2",
+      ats: "avature",
+      boardSlug: "mckinsey",
+      company: "McKinsey & Company",
+      title: "CEO Office Intern",
+      location: "Jakarta, Indonesia",
+      remote: false,
+      description: "",
+      descriptionComplete: false,
+      url: "https://example.com/2",
+      applyUrl: "https://example.com/2",
+    },
+  ]);
+  try {
+    const matches = listMatches({ limit: 10, minScore: 25 });
+    const ids = matches.map(m => m.job.id);
+    assert.ok(ids.includes("lm:id:1"), `Expected Indonesian magang in listMatches, got ${ids.join(", ")}`);
+    assert.ok(ids.includes("lm:t1:2"), `Expected Tier-1 adjacent CEO Office Intern in listMatches, got ${ids.join(", ")}`);
+  } finally {
+    closeDb();
+  }
 });

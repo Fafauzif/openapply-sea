@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { FormField, Profile } from "../src/types.js";
 
 const fm = await import("../src/apply/fieldmap.js");
-const { suggest } = fm;
+const { suggest, inferJurisdiction } = fm;
 
 const yesNo = (label: string): FormField => ({
   key: label,
@@ -158,4 +158,9 @@ test("GPA, IPK, GPA Scale, TOEFL, and expected graduation year map from academic
   assert.equal(suggest(text("Expected graduation year", "number"), ctx)?.value, "2028");
   assert.equal(suggest(text("Graduation year", "number"), ctx)?.value, "2028");
   assert.equal(suggest(text("Tahun lulus", "number"), ctx)?.value, "2028");
+});
+
+test("inferJurisdiction treats Boise, ID as US and Jakarta, ID as Indonesia", () => {
+  assert.equal(inferJurisdiction("Are you authorized to work?", { location: "Boise, ID", remote: false }), "US");
+  assert.equal(inferJurisdiction("Are you authorized to work?", { location: "Jakarta, ID", remote: false }), "ID");
 });

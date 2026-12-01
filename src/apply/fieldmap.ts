@@ -254,12 +254,13 @@ export function inferJurisdiction(label: string, job?: MapContext["job"]): "ID" 
   const loc = job?.location;
   if (!loc) return undefined;
   if (/\bsingapore\b/i.test(loc) || /\bSG\b/.test(loc)) return "SG";
-  if (/\bindonesia\b|\bjakarta\b|\bbandung\b|\bsurabaya\b|\byogyakarta\b|\bbali\b|\btangerang\b|\bbekasi\b|\bdepok\b|\bbogor\b|\bmedan\b|\bsemarang\b|\bmakassar\b/i.test(loc) || /\bID\b/.test(loc)) return "ID";
+  if (/\bindonesia\b|\bjakarta\b|\bbandung\b|\bsurabaya\b|\byogyakarta\b|\bbali\b|\btangerang\b|\bbekasi\b|\bdepok\b|\bbogor\b|\bmedan\b|\bsemarang\b|\bmakassar\b/i.test(loc)) return "ID";
   if (/\bunited states\b|\busa\b/i.test(loc) || /\bU\.?S\.?(?:A\.?)?\b/.test(loc)) return "US";
   if (loc.split(",").some(part => {
     const t = part.trim();
     return Boolean(US_STATES[t.toUpperCase()]) || STATE_NAMES.has(t);
   })) return "US";
+  if (/\bID\b/.test(loc)) return "ID";
   return undefined;
 }
 

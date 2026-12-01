@@ -108,8 +108,8 @@ const TIER1_ADJACENT_RE = /\b(bizops|business operations|chief of staff|ceo offi
 const TRACK_PRIORITY: ReadonlyArray<{ name: string; weight: number; re: RegExp }> = [
   { name: "Consulting / Strategy", weight: 18, re: /\b(consulting|konsultan|strategy|strategi|management consulting|business analyst|corporate strategy|transformation|advisory|research analyst)\b/i },
   { name: "Marketing / Growth", weight: 14, re: /\b(marketing|pemasaran|growth|brand|campaign|digital marketing|content strategy)\b/i },
-  { name: "Business Development", weight: 11, re: /\b(business development|pengembangan bisnis|partnerships|kemitraan|commercial|go-to-market|gtm)\b/i },
-  { name: "Communication / PR", weight: 9, re: /\b(communications|komunikasi|public relations|pr|public affairs|corporate affairs|media relations|editorial)\b/i },
+  { name: "Business Development", weight: 11, re: /\b(business development|pengembangan bisnis|partnerships?|kemitraan|commercial|go-to-market|gtm)\b/i },
+  { name: "Communication / PR", weight: 9, re: /\b(communications?|komunikasi|public relations|pr|public affairs|corporate affairs|media relations|editorial)\b/i },
   { name: "Sustainability / Impact", weight: 7, re: /\b(sustainability|keberlanjutan|esg|climate|impact|energy transition|renewable|sdg)\b/i },
 ];
 
@@ -152,9 +152,9 @@ export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume 
 
   let score = 0;
   const companyLow = job.company.toLowerCase();
-  const isTier1Consulting = c.tierCompanies.tier1Consulting.some(x => companyLow.includes(x));
-  const isTier1Mnc = c.tierCompanies.tier1Mnc.some(x => companyLow.includes(x));
-  const isTier2SeaTech = c.tierCompanies.tier2SeaTech.some(x => companyLow.includes(x));
+  const isTier1Consulting = c.tierCompanies.tier1Consulting.filter(Boolean).some(x => hasWord(companyLow, x));
+  const isTier1Mnc = c.tierCompanies.tier1Mnc.filter(Boolean).some(x => hasWord(companyLow, x));
+  const isTier2SeaTech = c.tierCompanies.tier2SeaTech.filter(Boolean).some(x => hasWord(companyLow, x));
 
   // title (40)
   const jt = new Set(sig(job.title));
@@ -270,8 +270,9 @@ export function scoreJob(job: Job, profile: Profile | undefined, resume: Resume 
     if (days <= 7) reasons.push(`Posted ${Math.max(0, Math.round(days))} day${Math.round(days) === 1 ? "" : "s"} ago`);
   }
 
-  // Compress high scores when track/prestige bonuses apply so Consulting > Marketing > BD > PR > ESG and Tier-1 > Tier-2 don't saturate at 100.
-  const finalScore = (trackBonus > 0 || tierBonus > 0) && score > 60 ? 60 + (score - 60) * 0.5 : score;
+  // Compress high scores uniformly for intern/tier profiles so track/tier ordering stays monotonic without saturating at 100.
+  const compress = c.isInternTarget || c.tierCompanies.tier1Consulting.length > 0 || c.tierCompanies.tier1Mnc.length > 0 || c.tierCompanies.tier2SeaTech.length > 0;
+  const finalScore = compress && score > 60 ? 60 + (score - 60) * 0.5 : score;
   return { job, score: Math.max(0, Math.min(100, Math.round(finalScore))), reasons };
 }
 
@@ -284,10 +285,12 @@ function candidates(c: Ctx, profile: Profile | undefined, opts: { postedWithinDa
     add(searchJobs({ query: opts.query, postedWithinDays: days, limit: 200 }).jobs);
     return [...byId.values()];
   }
-  const queries = [
+  const hasTier = c.tierCompanies.tier1Consulting.length + c.tierCompanies.tier1Mnc.length + c.tierCompanies.tier2SeaTech.length > 0;
+  const queries = [...new Set([
     ...(profile?.targets?.titles ?? []).slice(0, 8),
-    ...(profile?.targets?.keywords ?? []).slice(0, 4),
-  ];
+    ...(profile?.targets?.keywords ?? []).slice(0, 8),
+    ...(c.isInternTarget || hasTier ? ["intern", "magang", "operations", "research", "commercial", "communication", "sustainability"] : []),
+  ])];
   for (const q of queries) add(searchJobs({ query: q, postedWithinDays: days, limit: 200 }).jobs);
   if (!queries.length) {
     for (let offset = 0; offset < 600; offset += 200) {

@@ -115,7 +115,7 @@ export function bootstrapFromReport(reportPath: string = DEFAULT_REPORT_PATH): {
       ],
       locations: ["Jakarta", "Greater Jakarta", "Depok", "Indonesia", "Remote", "Singapore"],
       remoteOk: true,
-      seniority: ["intern", "internship", "fresh graduate"],
+      seniority: ["intern", "internship"],
       excludeTracks: ["mt"],
       tierCompanies: {
         tier1Consulting: [

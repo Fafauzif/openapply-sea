@@ -196,7 +196,7 @@ export function startWhyUs(jobId: string, question?: string, deps: RunDeps = {})
 export function startFill(jobId: string, deps: RunDeps = {}, force = false): { run: Run; settled: Promise<Run> } {
   if (!loadPack(jobId)) throw new Error(`No pack for ${jobId}: draft one first.`);
   const status = getApplication(jobId)?.status;
-  if (status !== "drafted") throw new Error(`Cannot fill ${jobId}: status is ${status ? `"${status}"` : "none"}, expected "drafted".`);
+  if (status !== "drafted" && status !== "needs_human") throw new Error(`Cannot fill ${jobId}: status is ${status ? `"${status}"` : "none"}, expected "drafted".`);
   const run = put(jobId, { ...begin(jobId, "fill"), state: "running", pid: process.pid });
   const settled = (async () => {
     const engine = deps.inspect && deps.fill ? null : await import("./apply/engine.js");
@@ -207,6 +207,14 @@ export function startFill(jobId: string, deps: RunDeps = {}, force = false): { r
       assertOwnResume(jobId); // before the browser opens the employer's form
       const ins = await inspect(jobId);
       const r = await fill(jobId);
+      if (r.status === "login_required") {
+        return put(jobId, {
+          ...run,
+          state: "done",
+          endedAt: new Date().toISOString(),
+          result: { filled: 0, missing: [], warnings: [r.message ?? "Login required in browser window"] },
+        });
+      }
       const missing = r.blanks;
       const warnings = [
         ...r.skipped.filter(s => s.reason.startsWith("fill failed") || s.key === "captcha").map(s => `${s.label}: ${s.reason}`),

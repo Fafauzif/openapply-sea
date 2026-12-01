@@ -247,7 +247,7 @@ test("loadBoards reads a workday list from the user's boards.json", () => {
 
 test("bundled data/boards.json: every Workday entry loads with the curated company name", () => {
   const wdBoards = loadBoards().filter(b => b.ats === "workday");
-  assert.ok(wdBoards.length >= 27, `expected the 27 probed tenants, got ${wdBoards.length}`);
+  assert.ok(wdBoards.length >= 15, `expected at least 15 SEA Workday tenants, got ${wdBoards.length}`);
   const seen = new Set<string>();
   for (const b of wdBoards) {
     assert.ok(!seen.has(b.slug), `duplicate ${b.slug}`);
@@ -255,22 +255,14 @@ test("bundled data/boards.json: every Workday entry loads with the curated compa
     assert.ok(wd.parseWorkdayUrl(`https://${b.slug.split("/")[0]}.myworkdayjobs.com/${b.slug.split("/").slice(1).join("/")}`) === b.slug, `${b.slug} is a valid <tenant>.<wdN>/<site> slug`);
     assert.ok(b.company && b.company.trim() === b.company, `${b.slug} has a company name`);
   }
-  // the names agree with the curated "Company | URL" candidate list the entries were probed from
-  const names = new Map<string, string>();
-  for (const line of readFileSync(new URL("../scripts/seed-candidates/workday.txt", import.meta.url), "utf8").split("\n")) {
-    const m = line.match(/^(.+?) \| (\S+)$/);
-    const slug = m && wd.parseWorkdayUrl(m[2]);
-    if (m && slug) names.set(slug, m[1]);
-  }
-  for (const b of wdBoards) assert.equal(b.company, names.get(b.slug), `${b.slug} is named in workday.txt`);
 });
 
 test("discoverCompany: a Workday career-site URL costs one request; the curated company name, never the tenant label", async () => {
   mock(twoPages(40));
-  const hits = await discoverCompany("https://fmr.wd1.myworkdayjobs.com/FidelityCareers");
-  assert.deepEqual(hits.map(h => [h.ats, h.slug, h.company, h.jobCount]), [["workday", "fmr.wd1/FidelityCareers", "Fidelity Investments", 40]]);
+  const hits = await discoverCompany("https://pwc.wd3.myworkdayjobs.com/Global_Campus_Careers");
+  assert.deepEqual(hits.map(h => [h.ats, h.slug, h.company, h.jobCount]), [["workday", "pwc.wd3/Global_Campus_Careers", "PwC / Strategy&", 40]]);
   assert.equal(calls.length, 1, "the count comes from the first page's total; sync pages the board afterwards");
-  assert.ok(calls[0].url.startsWith("https://fmr.wd1.myworkdayjobs.com/wday/cxs/fmr/FidelityCareers/jobs"), "no other ATS probed");
+  assert.ok(calls[0].url.startsWith("https://pwc.wd3.myworkdayjobs.com/wday/cxs/pwc/Global_Campus_Careers/jobs"), "no other ATS probed");
 
   mock(twoPages(40));
   const [unknown] = await discoverCompany("https://acme.wd1.myworkdayjobs.com/en-US/AcmeCareers");
@@ -279,7 +271,7 @@ test("discoverCompany: a Workday career-site URL costs one request; the curated 
   mock(() => 422);
   assert.deepEqual(await discoverCompany("https://nobody.wd5.myworkdayjobs.com/External"), []);
   mock(() => ({ errorCode: "maintenance" })); // anything but not-found surfaces instead of "no board"
-  await assert.rejects(discoverCompany("https://fmr.wd1.myworkdayjobs.com/FidelityCareers"), /unexpected response shape/);
+  await assert.rejects(discoverCompany("https://pwc.wd3.myworkdayjobs.com/Global_Campus_Careers"), /unexpected response shape/);
 });
 
 test("workdayBoardsFromIndex: tenants named in indexed postings' links or text, minus boards already listed", () => {

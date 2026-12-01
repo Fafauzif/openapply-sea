@@ -201,7 +201,7 @@ test("sync: per-board failure isolation, closeMissing, feeds", async () => {
     { ats: "greenhouse" as const, slug: "gone" },
     { ats: "greenhouse" as const, slug: "flaky" },
   ];
-  const r = await sync({ boards, concurrency: 2 });
+  const r = await sync({ boards, concurrency: 2, includeGlobalFeeds: true });
   assert.equal(r.ok, 1); assert.equal(r.failed, 2);
   assert.deepEqual(r.notFound, ["greenhouse:gone"]);
   assert.equal(r.jobsSeen, 2 + 2);

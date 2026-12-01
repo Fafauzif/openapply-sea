@@ -15,7 +15,7 @@ const UNSEEN_CLOSE_MS = 7 * 86_400_000;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function sync(opts: {
-  boards?: Board[]; feeds?: boolean; concurrency?: number; onProgress?: (done: number, total: number) => void;
+  boards?: Board[]; feeds?: boolean; includeGlobalFeeds?: boolean; concurrency?: number; onProgress?: (done: number, total: number) => void;
 } = {}): Promise<SyncReport> {
   const t0 = Date.now();
   const boards = opts.boards ?? loadBoards();
@@ -28,7 +28,7 @@ export async function sync(opts: {
     try {
       const fetchBoard = BOARD_SOURCES[b.ats];
       if (!fetchBoard) throw new Error(`no source for ${b.ats}`);
-      const jobs = await fetchBoard(b.slug);
+      const jobs = await fetchBoard(b.slug, b.searchQueries ? { searchQueries: b.searchQueries } : undefined);
       if (b.company) for (const j of jobs) j.company = b.company;
       r.jobsSeen += jobs.length;
       r.newJobs += upsertJobs(jobs);
@@ -45,7 +45,8 @@ export async function sync(opts: {
     opts.onProgress?.(++done, boards.length);
   });
 
-  const runFeeds = opts.feeds === false ? Promise.resolve() : Promise.all(
+  const runGlobalFeeds = opts.feeds !== false && (opts.includeGlobalFeeds === true || process.env.OPENAPPLY_INCLUDE_US_FEEDS === "1");
+  const runFeeds = !runGlobalFeeds ? Promise.resolve() : Promise.all(
     Object.entries(FEED_SOURCES).map(async ([name, fetchFeed]) => {
       try {
         const jobs = await fetchFeed!();

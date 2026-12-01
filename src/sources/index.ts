@@ -16,7 +16,7 @@ import * as hn from "./hn.js";
 import * as himalayas from "./himalayas.js";
 import * as jobicy from "./jobicy.js";
 
-export const BOARD_SOURCES: Partial<Record<Ats, (slug: string) => Promise<NormalizedJob[]>>> = {
+export const BOARD_SOURCES: Partial<Record<Ats, (slug: string, opts?: { searchQueries?: string[] }) => Promise<NormalizedJob[]>>> = {
   greenhouse: greenhouse.fetchBoard, lever: lever.fetchBoard, ashby: ashby.fetchBoard,
   workable: workable.fetchBoard, smartrecruiters: smartrecruiters.fetchBoard, recruitee: recruitee.fetchBoard,
   workday: workday.fetchBoard,
@@ -28,7 +28,12 @@ export const FEED_SOURCES: Partial<Record<Ats, () => Promise<NormalizedJob[]>>> 
 };
 
 /** boards.json shape: { "greenhouse": ["stripe", { "slug": "x", "company": "X" }], "lever": [...] } */
-export type BoardsFile = Partial<Record<Ats, Array<string | { slug: string; company?: string }>>>;
+export type BoardsFile = Partial<Record<Ats, Array<string | {
+  slug: string;
+  company?: string;
+  searchQueries?: string[];
+  tier?: Board["tier"];
+}>>>;
 
 function readBoardsFile(file: string): Board[] {
   if (!existsSync(file)) return [];
@@ -39,7 +44,15 @@ function readBoardsFile(file: string): Board[] {
     if (!(ats in BOARD_SOURCES) || !Array.isArray(list)) continue;
     for (const e of list) {
       const slug = typeof e === "string" ? e : e?.slug;
-      if (typeof slug === "string" && slug) out.push({ ats: ats as Ats, slug, company: typeof e === "string" ? undefined : e.company });
+      if (typeof slug === "string" && slug) {
+        out.push({
+          ats: ats as Ats,
+          slug,
+          company: typeof e === "string" ? undefined : e.company,
+          searchQueries: typeof e === "string" ? undefined : Array.isArray(e.searchQueries) ? e.searchQueries : undefined,
+          tier: typeof e === "string" ? undefined : e.tier,
+        });
+      }
     }
   }
   return out;
@@ -50,7 +63,14 @@ export function loadBoards(): Board[] {
   const merged = new Map<string, Board>();
   for (const b of [...readBoardsFile(join(pkgRoot, "data", "boards.json")), ...readBoardsFile(paths.userBoards)]) {
     const key = `${b.ats}:${b.slug}`;
-    merged.set(key, { ...merged.get(key), ...b, company: b.company ?? merged.get(key)?.company });
+    const prev = merged.get(key);
+    merged.set(key, {
+      ...prev,
+      ...b,
+      company: b.company ?? prev?.company,
+      searchQueries: b.searchQueries ?? prev?.searchQueries,
+      tier: b.tier ?? prev?.tier,
+    });
   }
   return [...merged.values()];
 }

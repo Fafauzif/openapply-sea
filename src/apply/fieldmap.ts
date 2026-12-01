@@ -242,6 +242,27 @@ function fit(field: FormField, raw: string | boolean | undefined): string | unde
   return bestOption(opts, raw);
 }
 
+/**
+ * Infer the jurisdiction ("SG", "ID", or "US") of a work-authorization or sponsorship question from its label first,
+ * falling back to the job's location. Returns undefined when no jurisdiction can be determined.
+ */
+export function inferJurisdiction(label: string, job?: MapContext["job"]): "ID" | "SG" | "US" | undefined {
+  if (/\bsingapore\b|\bsingaporean\b|\bemployment pass\b/i.test(label) || /\bSG\b/.test(label)) return "SG";
+  if (/\bindonesia\b|\bindonesian\b|\bjakarta\b|\bbandung\b|\bsurabaya\b|\byogyakarta\b|\bkitas\b|\bkitap\b|\bwni\b/i.test(label)) return "ID";
+  if (/\bunited states\b|\busa\b|\bh-?1b\b|\bgreen card\b|\bus citizen\b/i.test(label) || /\bU\.?S\.?(?:A\.?)?\b/.test(label)) return "US";
+
+  const loc = job?.location;
+  if (!loc) return undefined;
+  if (/\bsingapore\b/i.test(loc) || /\bSG\b/.test(loc)) return "SG";
+  if (/\bindonesia\b|\bjakarta\b|\bbandung\b|\bsurabaya\b|\byogyakarta\b|\bbali\b|\btangerang\b|\bbekasi\b|\bdepok\b|\bbogor\b|\bmedan\b|\bsemarang\b|\bmakassar\b/i.test(loc) || /\bID\b/.test(loc)) return "ID";
+  if (/\bunited states\b|\busa\b/i.test(loc) || /\bU\.?S\.?(?:A\.?)?\b/.test(loc)) return "US";
+  if (loc.split(",").some(part => {
+    const t = part.trim();
+    return Boolean(US_STATES[t.toUpperCase()]) || STATE_NAMES.has(t);
+  })) return "US";
+  return undefined;
+}
+
 function countryFrom(p: Profile): string | undefined {
   if (p.phone?.trim().startsWith("+1") || /\b(usa|united states|us)\b/i.test(p.location ?? "")) return "United States";
   const last = (p.location ?? "").split(",").map(s => s.trim()).pop();
@@ -270,8 +291,20 @@ function fromProfile(field: FormField, ctx: MapContext): string | boolean | unde
   // A long free-text question that only mentions "city", "website" or "employer" is asking something else.
   const prose = (field.type === "text" || field.type === "textarea") && field.label.trim().split(/\s+/).length > 6;
   if (!prose && /\b(website|portfolio|personal site|blog)\b/.test(L)) return p.website;
-  if (/\bsponsor|\bvisa\b/.test(L)) return p.needsSponsorship;
-  if (/authori[sz]ed|legally (able|eligible|permitted)|right to work|eligible to work|work authori/.test(L)) return p.workAuthorizedUS;
+  const jurisdiction = inferJurisdiction(field.label, ctx.job);
+  const isUSProfile = !p.location || countryFrom(p) === "United States";
+  if (/\bsponsor|\bvisa\b/.test(L)) {
+    if (jurisdiction === "SG") return p.sponsorshipByCountry?.SG;
+    if (jurisdiction === "ID") return p.sponsorshipByCountry?.ID;
+    if (jurisdiction === "US" || isUSProfile) return p.needsSponsorship;
+    return undefined;
+  }
+  if (/authori[sz]ed|legally (able|eligible|permitted)|right to work|eligible to work|work authori|izin kerja/.test(L)) {
+    if (jurisdiction === "SG") return p.workAuthByCountry?.SG;
+    if (jurisdiction === "ID") return p.workAuthByCountry?.ID;
+    if (jurisdiction === "US" || isUSProfile) return p.workAuthorizedUS;
+    return undefined;
+  }
   if (/relocat/.test(L)) return p.willingToRelocate;
   if (/^country( code)?$|\bcountry\b.*\b(reside|based|located|live)\b|\b(reside|based|located|live)\b.*\bcountry\b/.test(L)) return countryFrom(p);
   if (/where (are |do )?you (currently )?(located|based|live)|where do you plan on working|currently located|(what|which) city|city and state/.test(L)) return p.location;
@@ -287,8 +320,11 @@ function fromProfile(field: FormField, ctx: MapContext): string | boolean | unde
   if (L === "degree") return listed(edu?.degree);
   if (L === "discipline") return listed(edu?.discipline);
   if (L === "start date year") return edu?.startYear ? String(edu.startYear) : undefined;
-  if (L === "end date year") return edu?.endYear ? String(edu.endYear) : undefined;
-  if (/notice period|when can you start|earliest .*start|start date|available to start/.test(L)) return p.noticePeriod;
+  if (L === "end date year" || /\b(expected graduation( year)?|graduation year|tahun lulus)\b/.test(L)) return edu?.endYear ? String(edu.endYear) : undefined;
+  if (/\b(gpa scale|grade scale|skala ipk)\b/.test(L)) return p.academicAvailability?.gpaScale;
+  if (/\b(gpa|ipk|grade point)\b/.test(L)) return p.academicAvailability?.gpa;
+  if (/\btoefl\b/.test(L)) return p.academicAvailability?.toeflItp;
+  if (/notice period|when can you start|earliest .*start|start date|available to start|\bavailability\b|tanggal mulai|kapan bisa mulai/.test(L)) return p.academicAvailability?.earliestStartNote ?? p.noticePeriod;
   return undefined;
 }
 

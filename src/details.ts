@@ -10,6 +10,8 @@ import { leverText } from "./sources/lever.js";
 import { recruiteeText } from "./sources/recruitee.js";
 import { workableText } from "./sources/workable.js";
 import { workdayPostingText } from "./sources/workday.js";
+import { successfactorsPostingText } from "./sources/successfactors.js";
+import { eightfoldPostingText } from "./sources/eightfold.js";
 import { escapedHtmlToText, htmlToText } from "./text.js";
 import type { Job } from "./types.js";
 
@@ -92,6 +94,10 @@ export async function fetchFullDescription(job: Job): Promise<string | undefined
     }
     case "workday":
       return workdayPostingText(slug, id, job.url);
+    case "successfactors":
+      return successfactorsPostingText(job.url);
+    case "eightfold":
+      return eightfoldPostingText(slug, id);
     default:
       return undefined;
   }

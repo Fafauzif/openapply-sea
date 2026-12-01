@@ -8,7 +8,11 @@
     "greenhouse": 3,
     "workable": 2,
     "recruitee": 1,
-    "total": 27
+    "successfactors": 5,
+    "avature": 3,
+    "eightfold": 1,
+    "breezyhr": 1,
+    "total": 37
   },
   "workday": [
     { "slug": "accenture.wd103/AccentureCareers", "company": "Accenture", "searchQueries": ["intern", "magang"], "tier": "tier_1_consulting" },
@@ -48,5 +52,23 @@
   ],
   "recruitee": [
     { "slug": "preciouscomms", "company": "PRecious Communications", "tier": "tier_2_sea_tech" }
+  ],
+  "successfactors": [
+    { "slug": "jobs.sea.deloitte.com", "company": "Deloitte", "searchQueries": ["intern"], "tier": "tier_1_consulting" },
+    { "slug": "careers.ey.com", "company": "EY", "searchQueries": ["intern"], "tier": "tier_1_consulting" },
+    { "slug": "careers.kpmg.com.sg", "company": "KPMG Singapore", "searchQueries": ["intern"], "tier": "tier_1_consulting" },
+    { "slug": "jobdetails.nestle.com", "company": "Nestlé", "searchQueries": ["intern"], "tier": "tier_1_mnc" },
+    { "slug": "careers.ioh.co.id", "company": "Indosat Ooredoo Hutchison", "searchQueries": ["intern", "magang"], "tier": "tier_2_sea_tech" }
+  ],
+  "avature": [
+    { "slug": "careers.loreal.com/en/location/indonesia-jobs/3456/1643084/2", "company": "L'Oréal Indonesia", "tier": "tier_1_mnc" },
+    { "slug": "careers.loreal.com/en/location/singapore-jobs/3456/1880251/2", "company": "L'Oréal Singapore", "tier": "tier_1_mnc" },
+    { "slug": "www.mckinsey.com/careers/search-jobs?cities=Jakarta&query=intern", "company": "McKinsey & Company", "tier": "tier_1_consulting" }
+  ],
+  "eightfold": [
+    { "slug": "jobs.kraftheinz.com|kraftheinz.com", "company": "Kraft Heinz", "searchQueries": ["intern"], "tier": "tier_1_mnc" }
+  ],
+  "breezyhr": [
+    { "slug": "kredivo-group", "company": "Kredivo Group", "tier": "tier_2_sea_tech" }
   ]
 }

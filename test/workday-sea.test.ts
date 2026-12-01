@@ -138,8 +138,8 @@ test("sync skips US FEED_SOURCES by default even when feeds: true, unless includ
 
   delete process.env.OPENAPPLY_INCLUDE_US_FEEDS;
   const rDefault = await sync({ boards: [], feeds: true });
-  assert.equal(fetchCalls, 0);
-  assert.deepEqual(rDefault.feeds, {});
+  assert.ok("kalibrr" in rDefault.feeds && "glints" in rDefault.feeds, "SEA feeds run by default");
+  assert.ok(!("remotive" in rDefault.feeds), "US FEED_SOURCES are skipped by default");
 
   const rGlobal = await sync({ boards: [], feeds: true, includeGlobalFeeds: true });
   assert.ok(fetchCalls > 0);

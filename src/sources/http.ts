@@ -4,18 +4,24 @@ export class NotFoundError extends Error {}
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-/** GET JSON with a timeout, retries with backoff on 429/5xx/network errors, and NotFoundError on 404. */
-export async function getJson<T>(
+/** Fetch with a timeout, retries with backoff on 429/5xx/network errors, and NotFoundError on 404. */
+async function fetchWithRetry(
   url: string,
   opts: { timeoutMs?: number; retries?: number; headers?: Record<string, string>; body?: unknown } = {},
-): Promise<T> {
+  defaultAccept = "application/json",
+): Promise<Response> {
   const { timeoutMs = 20_000, retries = 2, headers = {}, body } = opts;
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     let wait = 500 * 2 ** attempt;
     try {
       const res = await fetch(url, {
-        headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: defaultAccept,
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          ...headers,
+        },
         ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -27,7 +33,7 @@ export async function getJson<T>(
       } else if (!res.ok) {
         throw new HttpError(`HTTP ${res.status} ${url}`, res.status);
       } else {
-        return (await res.json()) as T;
+        return res;
       }
     } catch (e) {
       if (e instanceof NotFoundError || e instanceof HttpError) throw e;
@@ -36,6 +42,24 @@ export async function getJson<T>(
     if (attempt < retries) await sleep(wait);
   }
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
+
+/** GET (or POST when body is given) JSON with retries and NotFoundError on 404. */
+export async function getJson<T>(
+  url: string,
+  opts: { timeoutMs?: number; retries?: number; headers?: Record<string, string>; body?: unknown } = {},
+): Promise<T> {
+  const res = await fetchWithRetry(url, opts, "application/json");
+  return (await res.json()) as T;
+}
+
+/** GET text/HTML with retries and NotFoundError on 404. */
+export async function fetchText(
+  url: string,
+  opts: { timeoutMs?: number; retries?: number; headers?: Record<string, string> } = {},
+): Promise<string> {
+  const res = await fetchWithRetry(url, opts, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+  return await res.text();
 }
 
 /** A non-retryable HTTP failure (4xx other than 404/429). */

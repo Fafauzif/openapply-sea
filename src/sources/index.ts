@@ -9,6 +9,12 @@ import * as workable from "./workable.js";
 import * as smartrecruiters from "./smartrecruiters.js";
 import * as recruitee from "./recruitee.js";
 import * as workday from "./workday.js";
+import * as successfactors from "./successfactors.js";
+import * as avature from "./avature.js";
+import * as eightfold from "./eightfold.js";
+import * as breezyhr from "./breezyhr.js";
+import * as kalibrr from "./kalibrr.js";
+import * as glints from "./glints.js";
 import * as remoteok from "./remoteok.js";
 import * as remotive from "./remotive.js";
 import * as arbeitnow from "./arbeitnow.js";
@@ -20,6 +26,13 @@ export const BOARD_SOURCES: Partial<Record<Ats, (slug: string, opts?: { searchQu
   greenhouse: greenhouse.fetchBoard, lever: lever.fetchBoard, ashby: ashby.fetchBoard,
   workable: workable.fetchBoard, smartrecruiters: smartrecruiters.fetchBoard, recruitee: recruitee.fetchBoard,
   workday: workday.fetchBoard,
+  successfactors: successfactors.fetchBoard, avature: avature.fetchBoard,
+  eightfold: eightfold.fetchBoard, breezyhr: breezyhr.fetchBoard,
+};
+
+export const SEA_FEED_SOURCES: Partial<Record<Ats, () => Promise<NormalizedJob[]>>> = {
+  kalibrr: kalibrr.fetchFeed,
+  glints: glints.fetchFeed,
 };
 
 export const FEED_SOURCES: Partial<Record<Ats, () => Promise<NormalizedJob[]>>> = {

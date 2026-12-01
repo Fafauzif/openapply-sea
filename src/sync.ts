@@ -1,6 +1,6 @@
 import type { Board } from "./types.js";
 import { closeMissing, closeUnseenSince, kvSet, LAST_FULL_SYNC_KEY, recordBoardSync, upsertBoards, upsertJobs } from "./db.js";
-import { BOARD_SOURCES, FEED_SOURCES, loadBoards } from "./sources/index.js";
+import { BOARD_SOURCES, FEED_SOURCES, SEA_FEED_SOURCES, loadBoards } from "./sources/index.js";
 import { isTruncated, NotFoundError, pool } from "./sources/http.js";
 
 export interface SyncReport {
@@ -45,25 +45,29 @@ export async function sync(opts: {
     opts.onProgress?.(++done, boards.length);
   });
 
-  const runGlobalFeeds = opts.feeds !== false && (opts.includeGlobalFeeds === true || process.env.OPENAPPLY_INCLUDE_US_FEEDS === "1");
-  const runFeeds = !runGlobalFeeds ? Promise.resolve() : Promise.all(
-    Object.entries(FEED_SOURCES).map(async ([name, fetchFeed]) => {
-      try {
-        const jobs = await fetchFeed!();
-        // an empty answer is more likely a broken feed than a truly empty one: keep what we have
-        if (jobs.length) {
-          r.newJobs += upsertJobs(jobs);
-          r.closed += closeMissing(name, name, jobs.map(j => j.id));
-          r.jobsSeen += jobs.length;
+  const runFeedSet = (sources: Partial<Record<string, () => Promise<import("./types.js").NormalizedJob[]>>>) =>
+    Promise.all(
+      Object.entries(sources).map(async ([name, fetchFeed]) => {
+        try {
+          const jobs = await fetchFeed!();
+          // an empty answer is more likely a broken feed than a truly empty one: keep what we have
+          if (jobs.length) {
+            r.newJobs += upsertJobs(jobs);
+            r.closed += closeMissing(name, name, jobs.map(j => j.id));
+            r.jobsSeen += jobs.length;
+          }
+          r.feeds[name] = jobs.length;
+        } catch (e) {
+          r.feeds[name] = `error: ${msg(e).slice(0, 120)}`;
         }
-        r.feeds[name] = jobs.length;
-      } catch (e) {
-        r.feeds[name] = `error: ${msg(e).slice(0, 120)}`;
-      }
-    }),
-  );
+      }),
+    );
 
-  await Promise.all([runBoards, runFeeds]);
+  const runSeaFeeds = opts.feeds !== false ? runFeedSet(SEA_FEED_SOURCES) : Promise.resolve();
+  const runGlobalFeeds = opts.feeds !== false && (opts.includeGlobalFeeds === true || process.env.OPENAPPLY_INCLUDE_US_FEEDS === "1");
+  const runFeeds = runGlobalFeeds ? runFeedSet(FEED_SOURCES) : Promise.resolve();
+
+  await Promise.all([runBoards, runSeaFeeds, runFeeds]);
   r.ms = Date.now() - t0;
   // boards.last_sync moves on failures and on discover_company's one-board syncs; only a real full run counts as fresh
   if (!opts.boards && r.ok > 0 && r.ok * 2 >= r.boards) kvSet(LAST_FULL_SYNC_KEY, new Date().toISOString());

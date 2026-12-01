@@ -25,13 +25,16 @@ async function fetchWithRetry(
         ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (res.status === 404) throw new NotFoundError(`404 ${url}`);
-      if (res.status === 429 || res.status >= 500) {
-        const ra = Number(res.headers.get("retry-after"));
-        if (ra > 0) wait = Math.min(ra * 1000, 10_000);
-        lastErr = new Error(`HTTP ${res.status} ${url}`);
-      } else if (!res.ok) {
-        throw new HttpError(`HTTP ${res.status} ${url}`, res.status);
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        if (res.status === 404) throw new NotFoundError(`404 ${url}`);
+        if (res.status === 429 || res.status >= 500) {
+          const ra = Number(res.headers.get("retry-after"));
+          if (ra > 0) wait = Math.min(ra * 1000, 10_000);
+          lastErr = new Error(`HTTP ${res.status} ${url}`);
+        } else {
+          throw new HttpError(`HTTP ${res.status} ${url}`, res.status);
+        }
       } else {
         return res;
       }

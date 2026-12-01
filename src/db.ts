@@ -78,6 +78,13 @@ CREATE TABLE IF NOT EXISTS outreach (
   notes TEXT
 );
 CREATE INDEX IF NOT EXISTS outreach_company ON outreach(lower(company));
+CREATE TABLE IF NOT EXISTS api_usage (
+  provider TEXT NOT NULL,
+  month TEXT NOT NULL,
+  used REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (provider, month)
+);
 `;
 
 /* Kept apart from SCHEMA: the compaction migration runs between the tables and the triggers. */
@@ -421,3 +428,40 @@ export function kvGetJson<T>(k: string): T | undefined {
 export const kvSetJson = (k: string, v: unknown): void => kvSet(k, JSON.stringify(v));
 /** End time of the last sync over every board that mostly worked; single-board syncs and failed runs leave it alone. */
 export const LAST_FULL_SYNC_KEY = "lastFullSync";
+
+// ---- api usage / monthly budget ----
+
+export type BudgetProvider = "exa" | "jsearch";
+export const API_MONTHLY_CAPS: Record<BudgetProvider, number> = {
+  exa: 4.0,
+  jsearch: 190,
+};
+
+const currentMonth = () => new Date().toISOString().slice(0, 7);
+const roundUnits = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** Fail-closed monthly cap check for paid search providers (USD for Exa, requests for JSearch). */
+export function canSpend(provider: BudgetProvider, units: number, month = currentMonth()): boolean {
+  if (!Object.hasOwn(API_MONTHLY_CAPS, provider) || !Number.isFinite(units) || units < 0 || !/^\d{4}-\d{2}$/.test(month)) return false;
+  const cap = API_MONTHLY_CAPS[provider];
+  const row = getDb().prepare("SELECT used FROM api_usage WHERE provider = ? AND month = ?").get(provider, month) as Row | undefined;
+  const used = roundUnits(Number(row?.used ?? 0));
+  if (!Number.isFinite(used) || used >= cap) return false;
+  return roundUnits(used + units) <= cap;
+}
+
+/** Add spent units to the monthly counter for `provider` and return the new monthly total. */
+export function recordSpend(provider: BudgetProvider, units: number, month = currentMonth()): number {
+  const d = getDb();
+  if (!Object.hasOwn(API_MONTHLY_CAPS, provider) || !/^\d{4}-\d{2}$/.test(month)) {
+    throw new Error(`Invalid budget target: ${provider}:${month}`);
+  }
+  const delta = Number.isFinite(units) && units > 0 ? units : 0;
+  if (delta > 0) {
+    d.prepare(`INSERT INTO api_usage (provider, month, used, updated_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(provider, month) DO UPDATE SET used = ROUND(api_usage.used + excluded.used, 6), updated_at = excluded.updated_at`)
+      .run(provider, month, delta, now());
+  }
+  const row = d.prepare("SELECT used FROM api_usage WHERE provider = ? AND month = ?").get(provider, month) as Row | undefined;
+  return roundUnits(Number(row?.used ?? 0));
+}

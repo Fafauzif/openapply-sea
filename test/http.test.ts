@@ -175,10 +175,12 @@ test("module-backed routes use the module when present", async () => {
         saveProfile: (p: any) => ({ firstName: "A", ...p }),
       };
       if (name.endsWith("tailor.js")) return { loadPack: (id: string) => ({ jobId: id }) };
-      if (name.endsWith("sync.js")) return { sync: async () => { ran++; await new Promise(r => setTimeout(r, 50)); return { newJobs: 3 }; } };
+      if (name.endsWith("sync.js")) return { sync: async () => { ran++; await syncGate; return { newJobs: 3 }; } };
       throw new Error("unexpected " + name);
     },
   });
+  let releaseSync!: () => void;
+  const syncGate = new Promise<void>(resolve => { releaseSync = resolve; });
   try {
     const m = await j("/api/matches?limit=5", undefined, fake.url);
     assert.equal(m.body[0].score, 9);
@@ -196,7 +198,8 @@ test("module-backed routes use the module when present", async () => {
     assert.deepEqual((await j("/api/sync", hdr, fake.url)).body, { started: true });
     assert.equal((await j("/api/sync", hdr, fake.url)).body.started, false);   // already running
     assert.equal((await j("/api/sync", undefined, fake.url)).body.running, true);
-    await new Promise(r => setTimeout(r, 150));
+    releaseSync();
+    await new Promise(r => setTimeout(r, 20));
     const done = await j("/api/sync", undefined, fake.url);
     assert.deepEqual(done.body, { running: false, lastReport: { newJobs: 3 } });
     assert.equal(ran, 1);

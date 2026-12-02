@@ -19,7 +19,7 @@ export const greenhouse = makeAdapter({
     return job.applyUrl || job.url;
   },
   async prepare(page) {
-    if (!isGreenhouse(page.url()) || !(await page.locator("#application-form, #application_form").count())) {
+    if (!(await page.locator("#application-form, #application_form").count())) {
       await refineForPage(page, "generic");
     }
   },

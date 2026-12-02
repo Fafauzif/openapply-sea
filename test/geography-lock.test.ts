@@ -8,7 +8,7 @@ import type { Job, Profile } from "../src/types.js";
 const home = mkdtempSync(join(tmpdir(), "oa-geography-lock-"));
 process.env.OPENAPPLY_HOME = home;
 const db = await import("../src/db.js");
-const { assertJobGeography, isOutsideOnsite, scoreJob, searchEligibleJobs } = await import("../src/match.js");
+const { assertJobGeography, isOutsideOnsite, listMatches, scoreJob, searchEligibleJobs } = await import("../src/match.js");
 const { saveProfile } = await import("../src/profile.js");
 const engine = await import("../src/apply/engine.js");
 const locked: Profile = { location: "Jakarta, Indonesia", targets: { titles: ["Strategy Intern"], locations: ["Indonesia", "Singapore", "Remote"], excludeOverseasOnsite: true } };
@@ -65,6 +65,8 @@ const excluded: Array<[string, boolean, string?, string?]> = [
   ["Remote - Worldwide", true, "We can hire anywhere except applicants in Indonesia."],
   ["Remote - Worldwide", true, "Must work on-site in Singapore two days each week."],
   ["Remote - Worldwide", true, "Swiss citizens only."],
+  ["Remote (APAC); Malaysia only", true],
+  ["Remote (Worldwide); US work authorization is required", true],
   ["Remote (APAC); Singapore Citizen Only", true], ["Remote - APAC hours", true],
   ["Remote - APAC", true, "We welcome every qualified candidate eligible to work in the United States. Visa sponsorship is not available for this role."],
   ["Jakarta", false, "Kandidat harus berdomisili di Indonesia. UK work authorization required."],
@@ -109,4 +111,20 @@ test("direct application job IDs are checked before any browser operation", asyn
   await assert.rejects(engine.fillForm(id), /Cannot apply: Excluded remote role/);
   await assert.rejects(engine.submitForm(id, "TEST234"), /Cannot apply: Excluded remote role/);
   assert.equal(db.getApplication(id), undefined);
+});
+
+test("multi-location semicolon 'Singapore only' and 200+ foreign-row recall under Indonesia lock", () => {
+  const idLocked: Profile = { location: "Depok, Indonesia", targets: { titles: ["Strategy Intern"], locations: ["Jakarta", "Indonesia", "Remote"], excludeOverseasOnsite: true } };
+  const sgOnly = job("Remote (APAC); Singapore only", true);
+  assert.equal(isOutsideOnsite(sgOnly, idLocked), true);
+  assert.equal(scoreJob(sgOnly, idLocked, undefined).score, 0);
+
+  const foreignBatch = Array.from({ length: 220 }, (_, i) => ({
+    ...job(`New York, US #${i}`, false, "Strategy Intern role in US", `Strategy Intern ${i}`),
+    id: `test:foreign-flood-${i}`,
+  }));
+  const targetId = "test:jakarta-recall-check";
+  db.upsertJobs([...foreignBatch, { ...job("Jakarta, Indonesia", false), id: targetId }]);
+  const found = listMatches({ profile: idLocked, query: "Strategy", limit: 20 });
+  assert.ok(found.some(m => m.job.id === targetId));
 });

@@ -121,6 +121,12 @@ test("published EN and ID internship labels get the applicant value or an intent
   for (const [label, expected] of labelRows) assert.equal(value(label), expected, label);
 });
 
+test("Indonesian abbreviated phone labels without dot map cleanly", () => {
+  for (const label of ["No HP", "No WA", "No. Telp", "No Telp"]) {
+    assert.equal(value(label), PROFILE.phone, label);
+  }
+});
+
 test("graduation gets the known year or month, while complete dates require a sourced day", () => {
   assert.equal(value("Graduation month", { type: "select", options: ["July", "August", "September"] }), "August");
   assert.equal(value("Bulan perkiraan kelulusan", { type: "select", options: ["07", "08", "09"] }), "08");

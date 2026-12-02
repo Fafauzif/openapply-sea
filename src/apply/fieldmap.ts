@@ -116,7 +116,7 @@ function exactQuestionOnly(label: string): boolean {
 
 function negativeQuestion(raw: string): boolean {
   // An English eligibility lead-in is not the main question and Indonesian "No." commonly abbreviates nomor.
-  return NEG.test(norm(raw.replace(/^\s*if[^,]+,\s*/i, "").replace(/\bno\.\s+(?=(hp|handphone|whatsapp|phone|telepon|ponsel|wa)\b)/ig, "nomor ")));
+  return NEG.test(norm(raw.replace(/^\s*if[^,]+,\s*/i, "").replace(/\bno\.?\s+(?=(hp|handphone|whatsapp|phone|telepon|telp|ponsel|wa)\b)/ig, "nomor ")));
 }
 
 function sameQuestion(a: string, b: string): boolean {
@@ -513,7 +513,7 @@ function fromProfile(field: FormField, ctx: MapContext): string | boolean | unde
     || /^full legal name as per identity doc(?:ument)?$/.test(L)) return `${p.firstName} ${p.lastName}`;
   if (!prose && /\b(e ?mail|surel)\b/.test(L)) return p.email;
   if (!essay && PHONE_CODE.test(L)) return dialCode(p.phone, field.options);
-  if (!prose && /\b(phone|mobile|cell|telepon|ponsel|whatsapp|handphone|(?:nomor|no) (hp|wa))\b/.test(L) && !/\b(country|kode negara)\b/.test(L)) return p.phone;
+  if (!prose && /\b(phone|mobile|cell|telepon|ponsel|whatsapp|handphone|(?:nomor|no) (hp|wa|telp))\b/.test(L) && !/\b(country|kode negara)\b/.test(L)) return p.phone;
   if (/^(phone|mobile) (number )?(including|with) country code$/.test(L)) return p.phone;
   if (/\blinkedin\b/.test(L)) return p.linkedin;
   if (/\bgithub\b/.test(L)) return p.github;

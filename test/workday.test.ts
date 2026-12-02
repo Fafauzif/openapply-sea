@@ -174,7 +174,7 @@ test("fetchBoard: a 429 is retried after a pause", async () => {
 test("fetchBoard: concurrent requests preserve the gap after delayed dispatch and an early timer wake", async t => {
   process.env.OPENAPPLY_WORKDAY_GAP_MS = "60";
   mock(twoPages(40));
-  let now = performance.now() + 100;
+  let now = Math.trunc(performance.now()) + 100;
   let earlyWake = true;
   const realTimeout = globalThis.setTimeout;
   const mockedFetch = globalThis.fetch;

@@ -38,7 +38,7 @@ export async function detectCaptcha(page: Page): Promise<CaptchaState> {
         ["recaptcha", /recaptcha\/(api2|enterprise)\/(anchor|bframe)|google\.com\/recaptcha|recaptcha\.net\/recaptcha/],
         ["hcaptcha", /hcaptcha\.com/],
         ["turnstile", /challenges\.cloudflare\.com/],
-        ["datadome", /(?:geo\.)?captcha-delivery\.com\/captcha/],
+        ["datadome", /(?:geo\.)?captcha-delivery\.com\/(?:captcha|interstitial)/],
       ];
       for (const f of Array.from(document.querySelectorAll("iframe"))) {
         const src = f.getAttribute("src") || "";
@@ -56,6 +56,9 @@ export async function detectCaptcha(page: Page): Promise<CaptchaState> {
       if (document.querySelector(".grecaptcha-badge")) { invisible = true; kinds.add("recaptcha:badge"); }
       if (/^(just a moment|attention required)/i.test(document.title) || document.querySelector("#challenge-running, #cf-challenge-running, #challenge-form")) {
         interactive = true; kinds.add("cloudflare");
+      }
+      if (/(?:geo\.)?captcha-delivery\.com\/(?:captcha|interstitial)/.test(location.href)) {
+        interactive = true; kinds.add("datadome");
       }
       return { interactive, invisible, kinds: Array.from(kinds) };
     }).catch(() => undefined);

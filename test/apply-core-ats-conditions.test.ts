@@ -219,3 +219,75 @@ test("A generic form never binds a final control from a different form", async (
   assert.equal(engine.canSubmit(id), false);
   await assert.rejects(engine.submitForm(id, "STALE2"), /no filled form awaiting approval/);
 });
+
+test("Direct fillForm unwraps embedded #grnhse_iframe on ?gh_jid= wrapper even with a host header form", async () => {
+  const embedUrl = "https://job-boards.greenhouse.io/embed/job_app?for=fixture&token=7061528";
+  const hostUrl = `${base}/gh-host?gh_jid=7061528`;
+  const id = "greenhouse:fixture:embed-fill";
+  db.upsertJobs([{
+    id, ats: "other", boardSlug: "fixture", company: "Fixture Embed", title: "Strategy Intern",
+    location: "Jakarta, Indonesia", remote: false, description: "Embed role.", url: hostUrl, applyUrl: hostUrl,
+  }]);
+  activeJob = id;
+  const dir = packDir(id);
+  const resumePdf = join(dir, "tailored-fixture.pdf");
+  writeFileSync(resumePdf, PDF);
+  writeFileSync(join(dir, "pack.json"), JSON.stringify({
+    jobId: id, resumePdf, answers: {}, warnings: [], createdAt: "2026-01-01T00:00:00.000Z",
+    resume: { name: "Test Candidate", contact: {}, education: [], experience: [] },
+  }));
+  const ctx = await browserContext();
+  await ctx.route(url => url.href.startsWith(hostUrl) || url.href === embedUrl, route => {
+    if (route.request().url() === embedUrl) {
+      return route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: '<script>window.fixtureSubmits=0</script><form id="application-form" onsubmit="window.fixtureSubmits++;return false"><div class="field-wrapper"><label class="label" for="first_name">First Name</label><input id="first_name" type="text" required></div><button type="submit">Submit application</button></form>',
+      });
+    }
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<header><form><input type="search" placeholder="Search"></form></header><iframe id="grnhse_iframe" src="${embedUrl}" width="600" height="800"></iframe>`,
+    });
+  });
+  try {
+    const result = await engine.fillForm(id);
+    assert.equal(result.status, "filled", result.message);
+    assert.equal(result.url, embedUrl);
+    assert.ok(result.filled.some(f => f.label === "First Name" && f.value === "Test"));
+  } finally {
+    await ctx.unroute(url => url.href.startsWith(hostUrl) || url.href === embedUrl);
+  }
+});
+
+test("Direct fillForm on conditional non-wizard adapter reports DataDome interstitial with captchaDetected: true", async () => {
+  const challengeUrl = `${base}/datadome-block`;
+  const id = "greenhouse:fixture:datadome-block";
+  process.env.OPENAPPLY_ADAPTER = "greenhouse";
+  db.upsertJobs([{
+    id, ats: "other", boardSlug: "fixture", company: "Fixture DataDome", title: "Marketing Intern",
+    location: "Jakarta, Indonesia", remote: false, description: "Blocked role.", url: challengeUrl, applyUrl: challengeUrl,
+  }]);
+  activeJob = id;
+  const dir = packDir(id);
+  const resumePdf = join(dir, "tailored-fixture.pdf");
+  writeFileSync(resumePdf, PDF);
+  writeFileSync(join(dir, "pack.json"), JSON.stringify({
+    jobId: id, resumePdf, answers: {}, warnings: [], createdAt: "2026-01-01T00:00:00.000Z",
+    resume: { name: "Test Candidate", contact: {}, education: [], experience: [] },
+  }));
+  const ctx = await browserContext();
+  await ctx.route(challengeUrl, route => route.fulfill({
+    contentType: "text/html; charset=utf-8",
+    body: '<script>window.fixtureSubmits=0</script><iframe style="width:400px;height:500px" src="https://geo.captcha-delivery.com/interstitial/?initialCid=test"></iframe>',
+  }));
+  await ctx.route("https://geo.captcha-delivery.com/**", route => route.fulfill({ contentType: "text/html", body: "<html><body>Verify</body></html>" }));
+  try {
+    const result = await engine.fillForm(id);
+    assert.equal(result.status, "needs_human");
+    assert.equal(result.captchaDetected, true);
+    assert.match(result.message ?? "", /CAPTCHA/i);
+  } finally {
+    await ctx.unroute(challengeUrl);
+    await ctx.unroute("https://geo.captcha-delivery.com/**");
+  }
+});

@@ -288,7 +288,10 @@ async function fillInner(jobId: string, answers: Record<string, string>, remembe
     if (wizard && captcha.interactive) return challenge();
     const stepUrl = page.url();
     const initial = root ? await wizardSnapshot(page, root) : undefined;
-    if (root && !initial) return pause("needs_human", "The application step could not be identified. Continue in the open browser, then fill again.");
+    if (root && !initial) {
+      if (captcha.interactive) return challenge();
+      return pause("needs_human", "The application step could not be identified. Continue in the open browser, then fill again.");
+    }
     if (initial) {
       const identity = `${page.url().split("#")[0]}\n${initial.signature}`;
       if (seenSteps.has(identity)) return pause("needs_human", "The application returned to a previous step. Continue in the open browser, then fill again.");

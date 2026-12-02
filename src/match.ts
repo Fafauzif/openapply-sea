@@ -198,7 +198,7 @@ function roleRemoteRegion(job: SearchGeography, c: Ctx): RegionFit {
   if (c.indonesiaOnly && (EXCLUDES_INDONESIA.test(posting) || foreignEligibility(posting) ||
       EXCLUDES_INDONESIA.test(rawLocation) || foreignEligibility(rawLocation))) return "outside";
   const restrictions = [RESTRICTED_TO, ONLY_REGION, REGION_REQUIREMENT].flatMap(pattern => [...posting.matchAll(pattern)].map(m => remoteRegion(m[1], c)));
-  if (c.indonesiaOnly) restrictions.push(...[...rawLocation.matchAll(RESTRICTED_TO)].map(m => remoteRegion(m[1], c)));
+  if (c.indonesiaOnly) restrictions.push(...[RESTRICTED_TO, ONLY_REGION, REGION_REQUIREMENT].flatMap(pattern => [...rawLocation.matchAll(pattern)].map(m => remoteRegion(m[1], c))));
   if (c.indonesiaOnly) restrictions.push(...[...posting.matchAll(STATED_SCOPE)].map(m => remoteRegion(m[1] || "worldwide", c)));
   if (restrictions.includes("outside")) return "outside";
   if (location === "fits" || titleRegion === "fits" || restrictions.includes("fits")) return "fits";
@@ -415,7 +415,7 @@ function candidates(c: Ctx, profile: Profile | undefined, opts: MatchOptions): J
   const add = (jobs: Job[]) => { for (const j of jobs) byId.set(j.id, j); };
   const filters = { postedWithinDays: opts.postedWithinDays, location: opts.location, remote: opts.remote, region: opts.region };
   if (opts.query) {
-    add(searchJobs({ ...filters, query: opts.query, limit: 200 }).jobs);
+    add(searchEligibleJobs({ ...filters, query: opts.query, limit: 200 }, profile).jobs);
     return [...byId.values()];
   }
   const hasTier = c.tierCompanies.tier1Consulting.length + c.tierCompanies.tier1Mnc.length + c.tierCompanies.tier2SeaTech.length > 0;
@@ -431,10 +431,10 @@ function candidates(c: Ctx, profile: Profile | undefined, opts: MatchOptions): J
       "pengembangan bisnis", "riset", "analis bisnis",
     ] : []),
   ])];
-  for (const q of queries) add(searchJobs({ ...filters, query: q, limit: 200 }).jobs);
+  for (const q of queries) add(searchEligibleJobs({ ...filters, query: q, limit: 200 }, profile).jobs);
   if (!queries.length) {
     for (let offset = 0; offset < 600; offset += 200) {
-      const page = searchJobs({ ...filters, limit: 200, offset }).jobs;
+      const page = searchEligibleJobs({ ...filters, limit: 200, offset }, profile).jobs;
       add(page);
       if (page.length < 200) break;
     }

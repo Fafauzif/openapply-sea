@@ -54,7 +54,8 @@ function embeddedAdapter(url: URL): AdapterName {
 
 /** Take over an unambiguous embedded ATS application on its own URL. */
 export async function refineForPage(page: Page, name: AdapterName): Promise<AdapterName> {
-  if (name !== "generic" || process.env.OPENAPPLY_ADAPTER) return name;
+  if ((name !== "generic" && name !== "greenhouse") || process.env.OPENAPPLY_ADAPTER) return name;
+  if (name === "greenhouse" && await page.locator("#application-form, #application_form").count()) return name;
   const frames = await page.locator("iframe[src]").filter({ visible: true }).all();
   const matches = new Map<string, AdapterName>();
   for (const frame of frames) {

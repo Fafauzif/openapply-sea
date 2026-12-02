@@ -1,13 +1,16 @@
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-process.env.OPENAPPLY_HOME = mkdtempSync(join(tmpdir(), "oa-custom-id-"));
+const TEST_HOME = mkdtempSync(join(tmpdir(), "oa-custom-id-"));
+process.env.OPENAPPLY_HOME = TEST_HOME;
 
 const { BOARD_SOURCES } = await import("../src/sources/index.js");
-const { NotFoundError } = await import("../src/sources/http.js");
+const { isTruncated, NotFoundError } = await import("../src/sources/http.js");
+const { parseIdDate, customIdPostingDetails } = await import("../src/sources/custom-id.js");
+const { manatalPostingDetails } = await import("../src/sources/manatal.js");
 const { getJobFull } = await import("../src/details.js");
 const db = await import("../src/db.js");
 
@@ -17,6 +20,7 @@ afterEach(() => {
 });
 after(() => {
   db.closeDb();
+  rmSync(TEST_HOME, { recursive: true, force: true });
 });
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
@@ -532,4 +536,121 @@ test("custom_id: WP REST, kemenkeu, ecc, eria, and HTML portal families (karirco
   assert.equal((await BOARD_SOURCES.custom_id!("csis-id")).length, 2);
 
   await assert.rejects(() => BOARD_SOURCES.custom_id!("unknown-portal"), NotFoundError);
+});
+
+test("SSRF & URL validation: posting details reject external/private/cleartext URLs and accept allowlisted origins", async () => {
+  let fetched = 0;
+  mockFetch(() => {
+    fetched++;
+    return new Response('<main><p>Full description of role at Lokr.</p></main>', { status: 200 });
+  });
+
+  await assert.rejects(() => customIdPostingDetails("lokr-magang", "http://169.254.169.254/latest/meta-data/"), /Unexpected custom_id/);
+  await assert.rejects(() => customIdPostingDetails("lokr-magang", "https://evil.example.com/steal"), /Unexpected custom_id/);
+  await assert.rejects(() => customIdPostingDetails("lokr-magang", "https://user:pass@lokr.id/job-opening/a"), /Unexpected custom_id/);
+  await assert.rejects(() => manatalPostingDetails("meratus", "https://evil.example.com/meratus/job/123"), /Unexpected Manatal/);
+  assert.equal(fetched, 0, "blocked URLs must never issue network requests");
+
+  const okLokr = await customIdPostingDetails("lokr-magang", "https://lokr.id/job-opening/test-123");
+  assert.match(okLokr?.description ?? "", /Full description of role at Lokr/);
+  const okManatal = await manatalPostingDetails("meratus", "https://www.careers-page.com/meratus/job/4RRY9V6V");
+  assert.match(okManatal?.description ?? "", /Full description/);
+
+  mockFetch(() => new Response("", { status: 302, headers: { Location: "http://127.0.0.1:8080/admin" } }));
+  await assert.rejects(() => customIdPostingDetails("lokr-magang", "https://lokr.id/job-opening/redirect-test"), /Unexpected custom_id redirect/);
+});
+
+test("successfactors CSB: rethrows page-0 failure instead of returning empty [], and replaces slashes in URL titles", async () => {
+  mockFetch((url, init) => {
+    if (url.includes("/search/")) return new Response("<html><div id='csb'></div></html>", { status: 200 });
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (body.pageNumber === 0 && url.includes("failhost")) return new Response("bad gateway", { status: 500 });
+    return Response.json({
+      totalJobs: 1,
+      jobSearchResult: [{ response: { id: "9", unifiedStandardTitle: "UI/UX Intern", jobLocationShort: "Jakarta" } }],
+    });
+  });
+
+  await assert.rejects(() => BOARD_SOURCES.successfactors!("failhost.com"), /HTTP 500/);
+  const jobs = await BOARD_SOURCES.successfactors!("www.wingscareer.com|/search/?q=");
+  assert.equal(jobs[0].url, "https://www.wingscareer.com/job/UI-UX%20Intern/9-en_GB");
+});
+
+test("teamtailor & manatal: handle uppercase slugs, .internal rejection, http->https cursor, and unexpected cursor truncation", async () => {
+  await assert.rejects(() => BOARD_SOURCES.teamtailor!("svc.cluster.local"), /Invalid Teamtailor/);
+  mockFetch(url => {
+    if (url === "https://acmecorp.teamtailor.com/jobs.rss") {
+      return new Response(`<rss><channel><title>Acme</title><item><guid>1</guid><title>Intern</title><link>https://acmecorp.teamtailor.com/jobs/1-intern</link></item></channel></rss>`, { status: 200 });
+    }
+    if (url.includes("manatal") || url.includes("careers-page.com")) {
+      if (url.includes("page=1")) {
+        return Response.json({
+          count: 2,
+          next: "http://www.careers-page.com/api/v1.0/c/acme/jobs/?page=2&page_size=50",
+          results: [{ id: 1, hash: "H1", position_name: "Role 1", location_display: "Jakarta" }],
+        });
+      }
+      return Response.json({
+        count: 3,
+        next: "https://other.evil.com/jobs?page=3",
+        results: [{ id: 2, hash: "H2", position_name: "Role 2", location_display: "Jakarta" }],
+      });
+    }
+    return new Response("404", { status: 404 });
+  });
+
+  const tt = await BOARD_SOURCES.teamtailor!("AcmeCorp");
+  assert.equal(tt.length, 1);
+  const man = await BOARD_SOURCES.manatal!("acme");
+  assert.equal(man.length, 2);
+  assert.equal(isTruncated(man), true, "unexpected next host must mark list truncated so sync preserves unseen jobs");
+});
+
+test("custom_id hardening: parseIdDate validation, cookie = preservation, Lokr non-colliding IDs & conditional truncation, TAM pagination", async () => {
+  assert.equal(parseIdDate("0000-00-00"), undefined);
+  assert.equal(parseIdDate("31-02-2026"), undefined);
+  assert.equal(parseIdDate("12/31/2026"), undefined);
+  assert.equal(parseIdDate("2 Desember 2026 10:00"), "2026-12-02T00:00:00.000Z");
+  assert.equal(parseIdDate(1796000000), new Date(1796000000 * 1000).toISOString());
+
+  let sentCookieOnPage = "";
+  mockFetch((url, init) => {
+    if (url === "https://career.ot.id/") {
+      return new Response("<html></html>", { status: 200, headers: { "set-cookie": "TOK=abc=def==; path=/" } });
+    }
+    if (url.endsWith("/Job/WMGetVacancyList")) {
+      return Response.json({ MsgCode: 0, MsgData: [] }, { headers: { "set-cookie": "S2=1=2=; path=/" } });
+    }
+    if (url.endsWith("/Job/WMGetVacancyListPage")) {
+      sentCookieOnPage = (init?.headers as Record<string, string>)?.Cookie ?? "";
+      return Response.json({ MsgCode: 0, MsgData: [{ VacantId: 1, VacantBy: "Pos", VacantJobTtlName: "Analyst", CityName: "Jakarta" }] });
+    }
+    if (url.startsWith("https://lokr.id/magang")) {
+      return new Response(`<main><li><a href="/job-opening/marketing-intern"><h3>Marketing Intern</h3><p>CoA · ID · Jakarta</p></a></li><li><a href="/job-opening/finance-intern"><h3>Finance Intern</h3><p>CoB · ID · Jakarta</p></a></li></main>`, { status: 200 });
+    }
+    if (url === "https://recruitment.toyota.astra.co.id/vacancies/index") {
+      return new Response(`<input value="tokRev" name="__RequestVerificationToken" />`, { status: 200 });
+    }
+    if (url === "https://recruitment.toyota.astra.co.id/api/vacancies/gets") {
+      const p = new URLSearchParams(String(init?.body ?? ""));
+      if (p.get("jobPostingType") !== "freshgraduate") return Response.json({ Total: 0, Data: [] });
+      const pg = p.get("page");
+      return Response.json({
+        Total: 2,
+        Data: [{ Id: `tam-${pg}`, JobName: `Role ${pg}`, Placement: "Jakarta", StartDate: "2026-12-01", Description: "Desc" }],
+      });
+    }
+    return new Response("404", { status: 404 });
+  });
+
+  await BOARD_SOURCES.custom_id!("orangtua");
+  assert.match(sentCookieOnPage, /TOK=abc=def==/);
+  assert.match(sentCookieOnPage, /S2=1=2=/);
+
+  const lokr = await BOARD_SOURCES.custom_id!("lokr-magang");
+  assert.equal(lokr.length, 2, "different job slugs ending in -intern must not collide");
+  assert.equal(isTruncated(lokr), true, "3 full pages ending with found > 0 must mark truncated");
+
+  const tam = await BOARD_SOURCES.custom_id!("toyota-astra");
+  assert.equal(tam.length, 2, "must paginate beyond page 1 when Total > page items and handle value-before-name input");
 });

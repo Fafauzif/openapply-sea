@@ -4,7 +4,7 @@
  */
 import type { NormalizedJob } from "../types.js";
 import { decodeEntities, detectRemote, htmlToText, titleCase, toIso } from "../text.js";
-import { fetchText, getJson, markTruncated, str } from "./http.js";
+import { expectArray, fetchText, getJson, markTruncated, str } from "./http.js";
 import { classBodies, itempropDescription, parsePostingPage, type PostingDetails } from "./posting-page.js";
 
 const MAX_PAGES = 20;
@@ -122,12 +122,16 @@ async function fetchCsbBoard(host: string, slug: string, company: string): Promi
         headers: { "Content-Type": "application/json; charset=utf-8" },
         body: { keywords: "", locale: "en_GB", location: "", pageNumber: page, sortBy: "recent" },
       });
-    } catch {
-      if (page === 0) return [];
+    } catch (e) {
+      if (page === 0) throw e;
       truncated = true;
       break;
     }
-    const items = Array.isArray(data?.jobSearchResult) ? data.jobSearchResult : [];
+    if (page > 0 && data?.jobSearchResult == null) {
+      if (byId.size < total) truncated = true;
+      break;
+    }
+    const items = expectArray<any>(data?.jobSearchResult);
     if (page === 0 && typeof data?.totalJobs === "number") total = data.totalJobs;
     if (items.length === 0) break;
     const before = byId.size;
@@ -137,7 +141,8 @@ async function fetchCsbBoard(host: string, slug: string, company: string): Promi
       const title = decodeEntities(str(r?.unifiedStandardTitle)).trim();
       if (!reqId || !title) continue;
       const location = htmlToText(str(r?.jobLocationShort)).replace(/\s+/g, " ").trim();
-      const url = `https://${host}/job/${encodeURIComponent(title)}/${encodeURIComponent(reqId)}-en_GB`;
+      const safeTitleSlug = encodeURIComponent(title.replace(/\//g, "-"));
+      const url = `https://${host}/job/${safeTitleSlug}/${encodeURIComponent(reqId)}-en_GB`;
       const id = `successfactors:${slug}:${reqId}`;
       if (!byId.has(id)) {
         byId.set(id, {

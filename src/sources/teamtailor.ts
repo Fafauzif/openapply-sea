@@ -7,14 +7,16 @@ import { xmlEntries, xmlFeed, xmlValue } from "./xml-feed.js";
 const RSS_CAP = 100;
 
 const CUSTOM_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
+const PRIVATE_TLD_RE = /\.(?:local|internal|localhost|lan|home|arpa|invalid|test)$/i;
 
 function boardHost(slug: string): string {
-  if (slug.includes(".")) {
-    if (!CUSTOM_HOST_RE.test(slug)) throw new Error("Invalid Teamtailor board slug");
-    return slug.toLowerCase();
+  const clean = slug.toLowerCase();
+  if (clean.includes(".")) {
+    if (!CUSTOM_HOST_RE.test(clean) || PRIVATE_TLD_RE.test(clean)) throw new Error("Invalid Teamtailor board slug");
+    return clean;
   }
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(slug)) throw new Error("Invalid Teamtailor board slug");
-  return `${slug}.teamtailor.com`;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(clean)) throw new Error("Invalid Teamtailor board slug");
+  return `${clean}.teamtailor.com`;
 }
 
 function postingUrl(url: string, slug: string): URL {

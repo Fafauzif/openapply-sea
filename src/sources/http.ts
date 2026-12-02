@@ -9,16 +9,19 @@ type JsonOptions = {
   retries?: number;
   headers?: Record<string, string>;
   body?: unknown;
+  rawBody?: string;
+  redirect?: RequestRedirect;
   dispatch?: (request: () => Promise<Response>) => Promise<Response>;
 };
 
 /** Fetch with a timeout, retries with backoff on 429/5xx/network errors, and NotFoundError on 404. */
-async function fetchWithRetry(
+export async function fetchWithRetry(
   url: string,
   opts: JsonOptions = {},
   defaultAccept = "application/json",
 ): Promise<Response> {
-  const { timeoutMs = 20_000, retries = 2, headers = {}, body, dispatch } = opts;
+  const { timeoutMs = 20_000, retries = 2, headers = {}, body, rawBody, redirect, dispatch } = opts;
+  const serialized = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     let wait = 500 * 2 ** attempt;
@@ -27,14 +30,15 @@ async function fetchWithRetry(
         headers: {
           "User-Agent": USER_AGENT,
           Accept: defaultAccept,
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          ...(serialized === undefined ? {} : { "Content-Type": "application/json" }),
           ...headers,
         },
-        ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+        ...(serialized === undefined ? {} : { method: "POST", body: serialized }),
+        ...(redirect ? { redirect } : {}),
         signal: AbortSignal.timeout(timeoutMs),
       });
       const res = await (dispatch ? dispatch(request) : request());
-      if (!res.ok) {
+      if (!res.ok && !(redirect === "manual" && res.status >= 300 && res.status < 400)) {
         await res.body?.cancel().catch(() => {});
         if (res.status === 404) throw new NotFoundError(`404 ${url}`);
         if (res.status === 429 || res.status >= 500) {

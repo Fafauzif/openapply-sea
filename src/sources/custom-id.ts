@@ -3,8 +3,8 @@
  * Every portal id here is live-verified HTTP 200 without bypassing login or WAF/CAPTCHA walls.
  */
 import type { NormalizedJob } from "../types.js";
-import { decodeEntities, detectRemote, htmlToText, LIST_CHARS, titleCase, toIso, truncateWords } from "../text.js";
-import { HttpError, markTruncated, NotFoundError, nonempty, str } from "./http.js";
+import { decodeEntities, detectRemote, htmlToText, LIST_CHARS, toIso, truncateWords } from "../text.js";
+import { expectArray, fetchWithRetry, markTruncated, NotFoundError, nonempty, str } from "./http.js";
 import { parsePostingPage, type PostingDetails } from "./posting-page.js";
 
 const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -24,29 +24,44 @@ const MONTHS: Record<string, number> = {
   dec: 11, december: 11, des: 11, desember: 11,
 };
 
+function utcIso(year: number, month0: number, day: number, hh = 0, mm = 0, ss = 0): string | undefined {
+  if (year < 1970 || year > 2100 || month0 < 0 || month0 > 11 || day < 1 || day > 31) return undefined;
+  const d = new Date(Date.UTC(year, month0, day, hh, mm, ss));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month0 || d.getUTCDate() !== day) return undefined;
+  return d.toISOString();
+}
+
 export function parseIdDate(raw: unknown): string | undefined {
+  if (typeof raw === "number") return toIso(raw);
   const s = typeof raw === "string" ? decodeEntities(raw).replace(/\s+/g, " ").trim() : "";
   if (!s) return undefined;
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (iso) return new Date(Date.UTC(+iso[1], +iso[2] - 1, +iso[3])).toISOString();
-  const compact = /^(\d{4})(\d{2})(\d{2})(?:\s+(\d{2}):(\d{2}):(\d{2}))?$/.exec(s);
-  if (compact) {
-    return new Date(Date.UTC(+compact[1], +compact[2] - 1, +compact[3], +(compact[4] || 0), +(compact[5] || 0), +(compact[6] || 0))).toISOString();
-  }
-  const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(s);
-  if (dmy) return new Date(Date.UTC(+dmy[3], +dmy[2] - 1, +dmy[1])).toISOString();
-  const named = /^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$/.exec(s);
+  if (iso) return utcIso(+iso[1], +iso[2] - 1, +iso[3]);
+  const compact = /^(\d{4})(\d{2})(\d{2})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
+  if (compact) return utcIso(+compact[1], +compact[2] - 1, +compact[3], +(compact[4] || 0), +(compact[5] || 0), +(compact[6] || 0));
+  const dmy = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(s);
+  if (dmy) return utcIso(+dmy[3], +dmy[2] - 1, +dmy[1]);
+  const named = /^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(s);
   if (named) {
     const m = MONTHS[named[2].toLowerCase()];
-    if (m !== undefined) return new Date(Date.UTC(+named[3], m, +named[1])).toISOString();
+    if (m !== undefined) return utcIso(+named[3], m, +named[1]);
   }
   return toIso(s);
 }
 
-function resolveUrl(href: string, base: string): string | undefined {
+const PRIVATE_HOST_RE = /^(?:localhost|127\.|10\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[?::1\]?|0\.0\.0\.0)/i;
+
+function resolveUrl(href: string, base: string, allowedOrigins?: readonly string[]): string | undefined {
   try {
     const u = new URL(decodeEntities(href).trim(), base);
-    return u.protocol === "http:" || u.protocol === "https:" ? u.href : undefined;
+    const baseOrigin = new URL(base).origin;
+    if (u.protocol !== "https:" || u.username || u.password || PRIVATE_HOST_RE.test(u.hostname)) return undefined;
+    if (allowedOrigins) {
+      if (!allowedOrigins.includes(u.origin)) return undefined;
+    } else if (u.origin !== baseOrigin) {
+      return undefined;
+    }
+    return u.href;
   } catch {
     return undefined;
   }
@@ -84,34 +99,50 @@ function extractBalanced(text: string, marker: string, openChar: "[" | "{", clos
   return undefined;
 }
 
-async function rawFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { "User-Agent": BROWSER_UA, ...(init.headers as Record<string, string> | undefined) },
-    signal: init.signal ?? AbortSignal.timeout(20_000),
-  });
-  if (!res.ok) {
-    await res.body?.cancel().catch(() => {});
-    if (res.status === 404) throw new NotFoundError(`404 ${url}`);
-    throw new HttpError(`HTTP ${res.status} ${url}`, res.status);
+function unescapeNextChunk(raw: string): string {
+  try {
+    return JSON.parse(`"${raw.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\t/g, "\\t")}"`);
+  } catch {
+    return raw.replace(/\\"/g, '"').replace(/\\u0026/gi, "&").replace(/\\n/g, "\n").replace(/\\\\/g, "\\");
   }
-  return res;
 }
 
-async function fetchPageText(url: string, init: RequestInit = {}): Promise<string> {
-  const res = await rawFetch(url, { ...init, headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8", ...(init.headers as Record<string, string> | undefined) } });
+function tagAttr(tag: string, name: string): string | undefined {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(["'])([^"']*)\\1`, "i");
+  return re.exec(tag)?.[2];
+}
+
+async function rawFetch(url: string, init: { headers?: Record<string, string>; body?: unknown; rawBody?: string; redirect?: RequestRedirect } = {}): Promise<Response> {
+  return fetchWithRetry(url, {
+    headers: { "User-Agent": BROWSER_UA, ...(init.headers ?? {}) },
+    body: init.body,
+    rawBody: init.rawBody,
+    redirect: init.redirect,
+  });
+}
+
+async function fetchPageText(url: string, headers: Record<string, string> = {}): Promise<string> {
+  const res = await fetchWithRetry(
+    url,
+    { headers: { "User-Agent": BROWSER_UA, ...headers } },
+    "text/html,application/xhtml+xml,*/*;q=0.8",
+  );
   return await res.text();
 }
 
-async function fetchJsonData<T = any>(url: string, init: RequestInit = {}): Promise<T> {
-  const res = await rawFetch(url, { ...init, headers: { Accept: "application/json,*/*", ...(init.headers as Record<string, string> | undefined) } });
+async function fetchJsonData<T = any>(url: string, init: { headers?: Record<string, string>; body?: unknown; rawBody?: string } = {}): Promise<T> {
+  const res = await rawFetch(url, { ...init, headers: { Accept: "application/json,*/*", ...(init.headers ?? {}) } });
   return (await res.json()) as T;
 }
 
 function collectCookies(res: Response, jar: string[]): string[] {
   const getSetCookie = (res.headers as any).getSetCookie;
   const raw: string[] = typeof getSetCookie === "function" ? getSetCookie.call(res.headers) : [res.headers.get("set-cookie") ?? ""].filter(Boolean);
-  const byName = new Map(jar.map(c => c.split("=", 2) as [string, string]));
+  const byName = new Map<string, string>();
+  for (const c of jar) {
+    const eq = c.indexOf("=");
+    if (eq > 0) byName.set(c.slice(0, eq), c.slice(eq + 1));
+  }
   for (const entry of raw) {
     const pair = entry.split(";")[0]?.trim();
     const eq = pair?.indexOf("=") ?? -1;
@@ -137,20 +168,19 @@ async function fetchIndofood(slug: string): Promise<NormalizedJob[]> {
   let truncated = false;
   for (let page = 1; page <= 15; page++) {
     const outer = await fetchJsonData<any>(endpoint, {
-      method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({
+      body: {
         advFilter: {
           NeedJobList: "Y", RefreshCE: "Y", SearchKeyword: "",
           CheckedAdvFilterEduLevel: [], CheckedAdvFilterFunction: [], CheckedAdvFilterExpLevel: [], CheckedAdvFilterCity: [],
           pageNumber: page, PageSize: 50, BindFuncANDJOB: false, SortedBy: "lastposted", Lang: "id",
         },
-      }),
+      },
     });
     const payloadStr = str(outer?.d);
     const segment = payloadStr.includes("[space2]") ? payloadStr.split("[space2]")[1] : payloadStr;
-    const parsed = segment ? JSON.parse(segment) : {};
-    const rows: any[] = Array.isArray(parsed?.ListAdvFilterJob) ? parsed.ListAdvFilterJob : [];
+    const parsed = segment ? JSON.parse(segment) : null;
+    const rows = expectArray<any>(parsed?.ListAdvFilterJob);
     if (!rows.length) break;
     if (page === 1 && typeof rows[0]?.TotalData === "number") total = rows[0].TotalData;
     const before = byId.size;
@@ -160,7 +190,7 @@ async function fetchIndofood(slug: string): Promise<NormalizedJob[]> {
       if (!id || !title) continue;
       const location = decodeEntities(str(r?.CityList)).trim() || "Indonesia";
       const url = `https://career.indofood.com/vacancy_detail.aspx?id=${encodeURIComponent(id)}`;
-      const applyUrl = resolveUrl(str(r?.JobRedirectUrl), "https://career.indofood.com") ?? url;
+      const applyUrl = resolveUrl(str(r?.JobRedirectUrl), "https://career.indofood.com", PORTAL_ORIGINS[slug]) ?? url;
       const desc = [htmlToText(str(r?.JobDesc2)), htmlToText(str(r?.JobReq2))].filter(Boolean).join("\n\n");
       const company = decodeEntities(str(r?.JobDivisionName)).trim() || "Indofood Sukses Makmur";
       byId.set(id, makeJob(slug, id, {
@@ -175,8 +205,11 @@ async function fetchIndofood(slug: string): Promise<NormalizedJob[]> {
         language: "id",
       }));
     }
-    if (byId.size >= total || byId.size === before) break;
-    if (page === 15) truncated = true;
+    if (byId.size >= total) break;
+    if (byId.size === before || page === 15) {
+      truncated = true;
+      break;
+    }
   }
   const out = [...byId.values()];
   return truncated ? markTruncated(out) : out;
@@ -188,21 +221,20 @@ async function fetchOrangTua(slug: string): Promise<NormalizedJob[]> {
   await r0.body?.cancel().catch(() => {});
   jar = collectCookies(r0, jar);
   const r1 = await rawFetch("https://career.ot.id/Job/WMGetVacancyList", {
-    method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8", Accept: "application/json,*/*", ...cookieHeader(jar) },
-    body: JSON.stringify({ param: {} }),
+    body: { param: {} },
   });
   await r1.body?.cancel().catch(() => {});
   jar = collectCookies(r1, jar);
 
   const byId = new Map<string, NormalizedJob>();
+  let truncated = false;
   for (let skip = 0; skip < 300; skip += 30) {
     const res = await fetchJsonData<any>("https://career.ot.id/Job/WMGetVacancyListPage", {
-      method: "POST",
       headers: { "Content-Type": "application/json; charset=utf-8", ...cookieHeader(jar) },
-      body: JSON.stringify({ take: 30, skip }),
+      body: { take: 30, skip },
     });
-    const rows: any[] = Array.isArray(res?.MsgData) ? res.MsgData : [];
+    const rows = expectArray<any>(res?.MsgData);
     if (!rows.length) break;
     for (const r of rows) {
       const id = str(r?.VacantId).trim();
@@ -224,8 +256,10 @@ async function fetchOrangTua(slug: string): Promise<NormalizedJob[]> {
       }));
     }
     if (rows.length < 30) break;
+    if (skip + 30 >= 300) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 const SEABANK_CITIES: Record<number, string> = {
@@ -236,9 +270,10 @@ const SEABANK_CITIES: Record<number, string> = {
 async function fetchSeaBank(slug: string): Promise<NormalizedJob[]> {
   const byId = new Map<string, NormalizedJob>();
   let total = Infinity;
+  let truncated = false;
   for (let offset = 0; offset < 200; offset += 20) {
     const data = await fetchJsonData<any>(`https://hapi.seabank.co.id/api/karier/jobs?offset=${offset}&limit=20&post_type=7`);
-    const rows: any[] = Array.isArray(data?.jobs) ? data.jobs : [];
+    const rows = expectArray<any>(data?.jobs);
     if (offset === 0 && typeof data?.total === "number") total = data.total;
     if (!rows.length) break;
     for (const r of rows) {
@@ -251,32 +286,38 @@ async function fetchSeaBank(slug: string): Promise<NormalizedJob[]> {
         company: "SeaBank Indonesia",
         title, location,
         description: `${title} at SeaBank Indonesia (${location}).`,
-        descriptionComplete: false,
+        descriptionComplete: true, // SPA route has no SSR posting text
         url, applyUrl: url,
         employmentType: /intern/i.test(title) ? "Internship" : undefined,
       }));
     }
     if (byId.size >= total || rows.length < 20) break;
+    if (offset + 20 >= 200) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchSeaIndonesia(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://career.sea.com/jobs");
-  const rawLocs = extractBalanced(html, "flatLocations", "[", "]");
   const idLocs = new Map<number, string>();
-  if (rawLocs) {
-    try {
-      const parsed: any[] = JSON.parse(rawLocs.replace(/\\"/g, '"'));
-      for (const l of parsed) {
-        const cid = Number(l?.cityId);
-        const city = nonempty(l?.cityName);
-        const region = nonempty(l?.regionName);
-        if (cid && (/indonesia/i.test(region) || /^(?:jakarta|bandung|bekasi|medan|solo|yogyakarta|surabaya)$/i.test(city))) {
-          idLocs.set(cid, [city, region || "Indonesia"].filter(Boolean).join(", "));
+  const rawIdx = html.indexOf("flatLocations");
+  if (rawIdx !== -1) {
+    const start = Math.max(0, rawIdx - 50);
+    const slice = unescapeNextChunk(html.slice(start, start + 30_000));
+    const rawLocs = extractBalanced(slice, "flatLocations", "[", "]");
+    if (rawLocs) {
+      try {
+        for (const l of JSON.parse(rawLocs)) {
+          const cid = Number(l?.cityId);
+          const city = nonempty(l?.cityName);
+          const region = nonempty(l?.regionName);
+          if (cid && (/indonesia/i.test(region) || /^(?:jakarta|bandung|bekasi|medan|solo|yogyakarta|surabaya|tangerang|semarang|malang)$/i.test(city))) {
+            idLocs.set(cid, [city, region || "Indonesia"].filter(Boolean).join(", "));
+          }
         }
-      }
-    } catch { /* fallback to hardcoded SEA Indonesia city IDs if page script changes */ }
+      } catch { /* fallback to hardcoded SEA Indonesia city IDs */ }
+    }
   }
   if (idLocs.size === 0) {
     for (const [k, v] of Object.entries(SEABANK_CITIES)) idLocs.set(Number(k), v);
@@ -285,10 +326,11 @@ async function fetchSeaIndonesia(slug: string): Promise<NormalizedJob[]> {
   const byId = new Map<string, NormalizedJob>();
   const pageSize = 50;
   let total = Infinity;
+  let truncated = false;
   for (let page = 0; page < 15; page++) {
     const offset = page * pageSize;
     const res = await fetchJsonData<any>(`https://career.sea.com/api/user/job/list?externalEntityId=3&limit=${pageSize}&offset=${offset}&postType=1`);
-    const rows: any[] = Array.isArray(res?.data?.job_list) ? res.data.job_list : [];
+    const rows = expectArray<any>(res?.data?.job_list);
     if (page === 0 && typeof res?.data?.total_count === "number") total = res.data.total_count;
     if (!rows.length) break;
     for (const r of rows) {
@@ -303,26 +345,28 @@ async function fetchSeaIndonesia(slug: string): Promise<NormalizedJob[]> {
         company: "Sea (Shopee / SPX / Sea Labs)",
         title, location,
         description: desc || `${title} (${location})`,
-        descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
+        descriptionComplete: true, // API already ships full description + requirements
         url, applyUrl: url,
       }));
     }
-    if (offset + rows.length >= total) break;
+    if (offset + rows.length >= total || rows.length < pageSize) break;
+    if (page === 14) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchGoTo(slug: string): Promise<NormalizedJob[]> {
   const res = await fetchJsonData<any>("https://content.goinfra.co.id/ent-hris/career/job?company=HoldCo,ODS,FinTech&search=&location=&department=");
-  const groups: any[] = Array.isArray(res?.data?.items) ? res.data.items : [];
+  const groups = expectArray<any>(res?.data?.items);
   const byId = new Map<string, NormalizedJob>();
   for (const g of groups) {
     for (const r of Array.isArray(g?.job_list) ? g.job_list : []) {
       const id = str(r?.id).trim();
       const title = decodeEntities(str(r?.text)).trim();
       if (!id || !title) continue;
-      const url = resolveUrl(str(r?.urls?.show), "https://jobs.lever.co") ?? `https://jobs.lever.co/GoToGroup/${id}`;
-      const applyUrl = resolveUrl(str(r?.urls?.apply), "https://jobs.lever.co") ?? url;
+      const url = resolveUrl(str(r?.urls?.show), "https://jobs.lever.co", PORTAL_ORIGINS[slug]) ?? `https://jobs.lever.co/GoToGroup/${encodeURIComponent(id)}`;
+      const applyUrl = resolveUrl(str(r?.urls?.apply), "https://jobs.lever.co", PORTAL_ORIGINS[slug]) ?? url;
       const location = decodeEntities(str(r?.full_location || r?.categories?.location)).trim() || "Jakarta, Indonesia";
       const desc = htmlToText(str(r?.content?.descriptionHtml));
       byId.set(id, makeJob(slug, id, {
@@ -342,11 +386,10 @@ async function fetchGoTo(slug: string): Promise<NormalizedJob[]> {
 
 async function fetchPamapersada(slug: string): Promise<NormalizedJob[]> {
   const res = await fetchJsonData<any>("https://career.pamapersada.com/api_colagio/get/job-posting", {
-    method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ domain: "career.pamapersada.com" }),
+    body: { domain: "career.pamapersada.com" },
   });
-  const rows: any[] = Array.isArray(res?.data) ? res.data : [];
+  const rows = expectArray<any>(res?.data);
   return rows.flatMap(r => {
     const id = str(r?.job_posting_id).trim();
     const title = decodeEntities(str(r?.ref_position_group?.position_group_name)).trim();
@@ -358,7 +401,7 @@ async function fetchPamapersada(slug: string): Promise<NormalizedJob[]> {
       company: "Pamapersada Nusantara",
       title, location,
       description: desc || title,
-      descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
+      descriptionComplete: true, // API already provides full description + no per-job detail URL
       url, applyUrl: url,
       employmentType: nonempty(r?.ref_employment_status?.employment_status_name) || undefined,
       postedAt: parseIdDate(r?.publish_at),
@@ -369,110 +412,141 @@ async function fetchPamapersada(slug: string): Promise<NormalizedJob[]> {
 }
 
 async function fetchPertaminaPatra(slug: string): Promise<NormalizedJob[]> {
-  const res = await fetchJsonData<any>("https://onefis.pertamina.com/Api/v1/Recruitment/Public/vacancies?page=1&pageSize=100");
-  const rows: any[] = Array.isArray(res?.data?.items) ? res.data.items : [];
-  return rows.flatMap(r => {
-    const id = str(r?.id).trim();
-    const title = decodeEntities(str(r?.title)).trim();
-    if (!id || !title) return [];
-    const location = decodeEntities(str(r?.supplyPointName)).trim() || "Indonesia";
-    const url = `https://onefis.pertamina.com/career?lowongan=${encodeURIComponent(id)}`;
-    const desc = [htmlToText(str(r?.summary)), htmlToText(str(r?.description)), htmlToText(str(r?.responsibilities))].filter(Boolean).join("\n\n");
-    return [makeJob(slug, id, {
-      company: nonempty(r?.companyName) || "Pertamina Patra Niaga",
-      title, location,
-      description: desc || title,
-      descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
-      url, applyUrl: url,
-      department: nonempty(r?.workingUnitName) || undefined,
-      employmentType: nonempty(r?.employmentType) || undefined,
-      postedAt: parseIdDate(r?.openDate),
-      validThrough: parseIdDate(r?.closeDate),
-      language: "id",
-    })];
-  });
+  const byId = new Map<string, NormalizedJob>();
+  let total = Infinity;
+  let truncated = false;
+  for (let page = 1; page <= 5; page++) {
+    const res = await fetchJsonData<any>(`https://onefis.pertamina.com/Api/v1/Recruitment/Public/vacancies?page=${page}&pageSize=100`);
+    const rows = expectArray<any>(res?.data?.items);
+    if (page === 1 && typeof res?.data?.totalCount === "number") total = res.data.totalCount;
+    if (!rows.length) break;
+    const before = byId.size;
+    for (const r of rows) {
+      const id = str(r?.id).trim();
+      const title = decodeEntities(str(r?.title)).trim();
+      if (!id || !title) continue;
+      const location = decodeEntities(str(r?.supplyPointName)).trim() || "Indonesia";
+      const url = `https://onefis.pertamina.com/career?lowongan=${encodeURIComponent(id)}`;
+      const desc = [htmlToText(str(r?.summary)), htmlToText(str(r?.description)), htmlToText(str(r?.responsibilities))].filter(Boolean).join("\n\n");
+      byId.set(id, makeJob(slug, id, {
+        company: nonempty(r?.companyName) || "Pertamina Patra Niaga",
+        title, location,
+        description: desc || title,
+        descriptionComplete: true, // API carries summary + description + responsibilities; detail route is SPA query param
+        url, applyUrl: url,
+        department: nonempty(r?.workingUnitName) || undefined,
+        employmentType: nonempty(r?.employmentType) || undefined,
+        postedAt: parseIdDate(r?.openDate),
+        validThrough: parseIdDate(r?.closeDate),
+        language: "id",
+      }));
+    }
+    if (byId.size >= total || rows.length < 100) break;
+    if (byId.size === before || page === 5) {
+      truncated = true;
+      break;
+    }
+  }
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchToyotaAstra(slug: string): Promise<NormalizedJob[]> {
   const resPage = await rawFetch("https://recruitment.toyota.astra.co.id/vacancies/index");
   const jar = collectCookies(resPage, []);
   const html = await resPage.text();
-  const token = /name=["']__RequestVerificationToken["'][^>]*value=["']([^"']+)["']/i.exec(html)?.[1]
+  const tokenTag = /<input\b[^>]*name=["']__RequestVerificationToken["'][^>]*>/i.exec(html)?.[0];
+  const token = (tokenTag && tagAttr(tokenTag, "value"))
     ?? /RequestVerificationToken['":\s]+['"]([^'"]+)['"]/i.exec(html)?.[1];
   if (!token) throw new Error("TAM verification token missing");
 
   const byId = new Map<string, NormalizedJob>();
+  let truncated = false;
   for (const jobPostingType of ["freshgraduate", "experienced"]) {
-    const data = await fetchJsonData<any>("https://recruitment.toyota.astra.co.id/api/vacancies/gets", {
-      method: "POST",
-      headers: {
-        "X-Requested-With": "XMLHttpRequest",
-        Referer: "https://recruitment.toyota.astra.co.id/vacancies/index",
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-        RequestVerificationToken: token,
-        ...cookieHeader(jar),
-      },
-      body: new URLSearchParams({ sort: "OrderIndex-asc", page: "1", pageSize: "50", group: "", filter: "", jobPostingType }).toString(),
-    });
-    for (const r of Array.isArray(data?.Data) ? data.Data : []) {
-      const id = str(r?.Id).trim();
-      const title = decodeEntities(str(r?.JobName)).trim();
-      if (!id || !title || byId.has(id)) continue;
-      const location = decodeEntities(str(r?.Placement)).trim() || "Jakarta, Indonesia";
-      const url = `https://recruitment.toyota.astra.co.id/vacancies/${encodeURIComponent(id)}`;
-      const desc = htmlToText(str(r?.Description));
-      byId.set(id, makeJob(slug, id, {
-        company: "Toyota Astra Motor",
-        title, location,
-        description: desc || title,
-        descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
-        url, applyUrl: url,
-        employmentType: nonempty(r?.JobPostingType) || jobPostingType,
-        postedAt: parseIdDate(r?.StartDate),
-        validThrough: parseIdDate(r?.EndDate),
-      }));
+    let typeTotal = Infinity;
+    let seenForType = 0;
+    for (let page = 1; page <= 5; page++) {
+      const data = await fetchJsonData<any>("https://recruitment.toyota.astra.co.id/api/vacancies/gets", {
+        headers: {
+          "X-Requested-With": "XMLHttpRequest",
+          Referer: "https://recruitment.toyota.astra.co.id/vacancies/index",
+          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+          RequestVerificationToken: token,
+          ...cookieHeader(jar),
+        },
+        rawBody: new URLSearchParams({ sort: "OrderIndex-asc", page: String(page), pageSize: "50", group: "", filter: "", jobPostingType }).toString(),
+      });
+      const rows = expectArray<any>(data?.Data);
+      if (page === 1 && typeof data?.Total === "number") typeTotal = data.Total;
+      if (!rows.length) break;
+      for (const r of rows) {
+        const id = str(r?.Id).trim();
+        const title = decodeEntities(str(r?.JobName)).trim();
+        if (!id || !title || byId.has(id)) continue;
+        const location = decodeEntities(str(r?.Placement)).trim() || "Jakarta, Indonesia";
+        const url = `https://recruitment.toyota.astra.co.id/vacancies/${encodeURIComponent(id)}`;
+        const desc = htmlToText(str(r?.Description));
+        byId.set(id, makeJob(slug, id, {
+          company: "Toyota Astra Motor",
+          title, location,
+          description: desc || title,
+          descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
+          url, applyUrl: url,
+          employmentType: nonempty(r?.JobPostingType) || jobPostingType,
+          postedAt: parseIdDate(r?.StartDate),
+          validThrough: parseIdDate(r?.EndDate),
+        }));
+      }
+      seenForType += rows.length;
+      if (seenForType >= typeTotal) break;
+      if (page === 5) truncated = true;
     }
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchKantarId(slug: string): Promise<NormalizedJob[]> {
   const byId = new Map<string, NormalizedJob>();
   let totalPages = 1;
+  let truncated = false;
   for (let page = 1; page <= Math.min(totalPages, 10); page++) {
     const data = await fetchJsonData<any>(`https://careers.kantar.com/api/careers/GetJobs?PageNo=${page}&PageSize=25`);
     if (page === 1 && typeof data?.Pager?.TotalPages === "number") totalPages = data.Pager.TotalPages;
-    for (const r of Array.isArray(data?.Report_Entry) ? data.Report_Entry : []) {
+    const entries = expectArray<any>(data?.Report_Entry);
+    for (const r of entries) {
       const location = decodeEntities(str(r?.Primary_Location)).trim();
       const country = decodeEntities(str(r?.Country)).trim();
       if (!/indonesia|jakarta|remote/i.test(`${country} ${location}`)) continue;
       const id = str(r?.Job_Req_ID).trim();
       const title = decodeEntities(str(r?.Job_Post_Title)).trim();
       if (!id || !title) continue;
-      const url = resolveUrl(str(r?.externalApplyURL), "https://careers.kantar.com") ?? "https://careers.kantar.com/opportunities";
+      const extUrl = resolveUrl(str(r?.externalApplyURL), "https://careers.kantar.com", PORTAL_ORIGINS[slug]);
+      const url = extUrl ?? "https://careers.kantar.com/opportunities";
       const desc = htmlToText(str(r?.Additional_Job_Description));
       byId.set(id, makeJob(slug, id, {
         company: "Kantar Indonesia",
         title, location: location || "Indonesia",
         description: desc || title,
-        descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
+        descriptionComplete: !extUrl || (desc.length > 0 && desc.length <= LIST_CHARS),
         url, applyUrl: url,
         department: nonempty(r?.Job_Family_Group) || undefined,
         employmentType: nonempty(r?.Employee_Type) || undefined,
         postedAt: parseIdDate(r?.Start_Date),
       }));
     }
+    if (page === 10 && totalPages > 10) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchBisnisId(slug: string): Promise<NormalizedJob[]> {
-  const rows = await fetchJsonData<any[]>("https://apikarier.bisnisindonesia.id/api/client-public/career/get-jobs", {
-    method: "POST",
+  const rows = expectArray<any>(await fetchJsonData<any[]>("https://apikarier.bisnisindonesia.id/api/client-public/career/get-jobs", {
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ keyword: "", filter_lokasi: [], filter_level: [], filter_jenis: [], filter_kategori: [] }),
-  });
-  return (Array.isArray(rows) ? rows : []).flatMap(r => {
+    body: { keyword: "", filter_lokasi: [], filter_level: [], filter_jenis: [], filter_kategori: [] },
+  }));
+  return rows.flatMap(r => {
     const id = str(r?.id).trim();
     const title = decodeEntities(str(r?.name)).trim();
     if (!id || !title) return [];
@@ -484,7 +558,7 @@ async function fetchBisnisId(slug: string): Promise<NormalizedJob[]> {
       company: "Bisnis Indonesia",
       title, location,
       description: desc || title,
-      descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
+      descriptionComplete: true, // API already returns full description + qualification
       url, applyUrl: url,
       department: nonempty(r?.nama_kategori) || undefined,
       employmentType: nonempty(r?.nama_jenis) || undefined,
@@ -497,10 +571,11 @@ async function fetchBisnisId(slug: string): Promise<NormalizedJob[]> {
 
 async function fetchForvisMazars(slug: string): Promise<NormalizedJob[]> {
   const byId = new Map<string, NormalizedJob>();
+  let truncated = false;
   for (let page = 1; page <= 5; page++) {
     const data = await fetchJsonData<any>(`https://careers-asia.forvismazars.com/wp-json/ForvisMazarsCareers/v1/filterJobs?filters%5Blocation%5D%5B%5D=jakarta&search=&page=${page}&archive=true`);
-    const fragment = str(data?.html);
-    for (const m of fragment.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*job-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (typeof data?.html !== "string") throw new Error("Unexpected Forvis Mazars response shape");
+    for (const m of data.html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*job-card[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
       const url = resolveUrl(m[1], "https://careers-asia.forvismazars.com");
       const title = htmlToText(/<h3[^>]*class=["'][^"']*job-card__title[^"']*["'][^>]*>([\s\S]*?)<\/h3>/i.exec(m[2])?.[1] ?? "");
       if (!url || !title) continue;
@@ -516,13 +591,15 @@ async function fetchForvisMazars(slug: string): Promise<NormalizedJob[]> {
       }));
     }
     if (!data?.nextPage) break;
+    if (page === 5) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchRuangguru(slug: string): Promise<NormalizedJob[]> {
   const data = await fetchJsonData<any>("https://career.ruangguru.com/api/v3/career/vacancy_per_department?limit=350");
-  const depts: any[] = Array.isArray(data?.data) ? data.data : [];
+  const depts = expectArray<any>(data?.data);
   const byId = new Map<string, NormalizedJob>();
   for (const d of depts) {
     const dept = decodeEntities(str(d?.display_name)).trim() || undefined;
@@ -537,7 +614,7 @@ async function fetchRuangguru(slug: string): Promise<NormalizedJob[]> {
         company: "Ruangguru",
         title, location,
         description: `${title}${dept ? ` — ${dept}` : ""} (${location}).`,
-        descriptionComplete: false,
+        descriptionComplete: true, // index SPA URL has no per-job SSR detail page
         url, applyUrl: url, department: dept,
         employmentType: status || undefined,
       }));
@@ -556,6 +633,7 @@ async function fetchWpRest(slug: string, opts: {
   const byId = new Map<string, NormalizedJob>();
   const urlObj = new URL(opts.endpoint);
   let totalPages = 1;
+  let truncated = false;
   for (let page = 1; page <= Math.min(totalPages, 5); page++) {
     urlObj.searchParams.set("page", String(page));
     const res = await rawFetch(urlObj.href, { headers: { Accept: "application/json" } });
@@ -563,8 +641,8 @@ async function fetchWpRest(slug: string, opts: {
       const tp = Number(res.headers.get("X-WP-TotalPages"));
       if (Number.isInteger(tp) && tp > 0) totalPages = tp;
     }
-    const items = (await res.json()) as any[];
-    if (!Array.isArray(items) || !items.length) break;
+    const items = expectArray<any>(await res.json());
+    if (!items.length) break;
     for (const p of items) {
       const id = str(p?.id).trim();
       const rawTitle = htmlToText(str(p?.title?.rendered));
@@ -574,11 +652,18 @@ async function fetchWpRest(slug: string, opts: {
       if (opts.idFilter && !/(?:indonesia|jakarta|remote)/i.test(`${rawTitle} ${body}`)) continue;
       const locMatch = /(?:placement|lokasi|location)\s*:\s*([^\n.;]+)/i.exec(body)?.[1]?.trim();
       const location = locMatch || opts.defaultLocation;
-      const roleMatch = opts.announcementPostCompanyAsTitle
-        ? /^([^\n]{5,90}?(?:intern(?:ship)?|magang|analyst|associate|officer|specialist))/im.exec(body)?.[1]?.trim()
-        : undefined;
-      const company = opts.announcementPostCompanyAsTitle && roleMatch ? rawTitle : opts.company;
-      const title = opts.announcementPostCompanyAsTitle && roleMatch ? roleMatch : rawTitle;
+      let company = opts.company;
+      let title = rawTitle;
+      if (opts.announcementPostCompanyAsTitle) {
+        const listRole = /<ol[^>]*>[\s\S]*?<li[^>]*>([\s\S]*?)<\/li>/i.exec(str(p?.content?.rendered))?.[1];
+        const cleanListRole = listRole ? htmlToText(listRole).split(/\s*[=:\-–]\s*/)[0]?.trim() : "";
+        const lineRole = !cleanListRole ? /^([^\n]{5,75}?(?:intern(?:ship)?|magang|analyst|associate|officer|specialist))(?:\s*[=.(]|$)/im.exec(body)?.[1]?.trim() : "";
+        const pickedRole = cleanListRole || lineRole;
+        if (pickedRole && !/\b(?:is hiring|we are)\b/i.test(pickedRole)) {
+          company = rawTitle;
+          title = pickedRole;
+        }
+      }
       byId.set(id, makeJob(slug, id, {
         company, title, location,
         description: body || title,
@@ -587,14 +672,16 @@ async function fetchWpRest(slug: string, opts: {
         postedAt: parseIdDate(p?.date),
       }));
     }
+    if (page === 5 && totalPages > 5) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchKemenkeu(slug: string): Promise<NormalizedJob[]> {
-  const groups = await fetchJsonData<any[]>("https://magang.kemenkeu.go.id/api/Pengumuman");
+  const groups = expectArray<any>(await fetchJsonData<any[]>("https://magang.kemenkeu.go.id/api/Pengumuman"));
   const out: NormalizedJob[] = [];
-  for (const g of Array.isArray(groups) ? groups : []) {
+  for (const g of groups) {
     const dept = nonempty(g?.Kategori) || undefined;
     for (const r of Array.isArray(g?.Data) ? g.Data : []) {
       const id = str(r?.Id).trim();
@@ -605,7 +692,7 @@ async function fetchKemenkeu(slug: string): Promise<NormalizedJob[]> {
         company: "Kementerian Keuangan",
         title, location: "Jakarta, Indonesia",
         description: `${title} — Program Magang Kementerian Keuangan.`,
-        descriptionComplete: false,
+        descriptionComplete: true, // announcement portal rendered client-side
         url, applyUrl: url, department: dept, employmentType: "Internship",
         postedAt: parseIdDate(r?.TglTayang), language: "id",
       }));
@@ -617,11 +704,12 @@ async function fetchKemenkeu(slug: string): Promise<NormalizedJob[]> {
 async function fetchEcc(slug: string): Promise<NormalizedJob[]> {
   const byId = new Map<string, NormalizedJob>();
   let lastPage = 5;
+  let truncated = false;
   for (let page = 1; page <= Math.min(lastPage, 5); page++) {
     const data = await fetchJsonData<any>(`https://opa.ecc.co.id/vacancies/load-more?page=${page}&per_page=20`);
     if (typeof data?.lastPage === "number") lastPage = data.lastPage;
-    const html = str(data?.positionsHtml);
-    const parts = html.split(/(?=<div\b[^>]*class=["'][^"']*position-card)/i);
+    if (typeof data?.positionsHtml !== "string") throw new Error("Unexpected ECC response shape");
+    const parts = data.positionsHtml.split(/(?=<div\b[^>]*class=["'][^"']*position-card)/i);
     for (const card of parts) {
       const id = /data-vacancy-id=["']([^"']+)["']/i.exec(card)?.[1]?.trim();
       const url = resolveUrl(/href=["']([^"']*\/vacancies\/detail\/[^"']+)["']/i.exec(card)?.[1] ?? "", "https://opa.ecc.co.id");
@@ -637,40 +725,33 @@ async function fetchEcc(slug: string): Promise<NormalizedJob[]> {
         url, applyUrl: url, employmentType: emp,
       }));
     }
+    if (page === 5 && lastPage > 5) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchEria(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://www.eria.org/about-us/career-opportunities");
-  const raw = /data-page=["']([^"']+)["']/i.exec(html)?.[1];
-  if (!raw) throw new Error("Unexpected ERIA Inertia page");
-  const pageData = JSON.parse(decodeEntities(raw));
-  const candidates: any[] = [];
-  const walk = (v: unknown) => {
-    if (Array.isArray(v)) {
-      for (const item of v) {
-        if (item && typeof item === "object" && ("title" in item || "job_title" in item) && ("uri" in item || "slug" in item || "url" in item)) candidates.push(item);
-        else walk(item);
-      }
-    } else if (v && typeof v === "object") {
-      for (const val of Object.values(v as Record<string, unknown>)) walk(val);
-    }
-  };
-  walk(pageData?.props);
-  return candidates.flatMap(j => {
-    const slugOrUri = str(j.uri || j.slug).trim();
-    const id = str(j.id || slugOrUri).trim();
-    const title = decodeEntities(str(j.title || j.job_title)).trim();
+  const m = /data-page=(["'])([\s\S]*?)\1/i.exec(html);
+  if (!m?.[2]) throw new Error("Unexpected ERIA Inertia page");
+  const pageData = JSON.parse(decodeEntities(m[2]));
+  const props = pageData?.props ?? {};
+  const lists: unknown[] = [props.career_internal, props.career_external, props.jobs, props.vacancies, props.careers];
+  const candidates = lists.flatMap(l => (Array.isArray(l) ? l : []));
+  return candidates.flatMap((j: any) => {
+    const slugOrUri = str(j?.uri || j?.slug).trim();
+    const id = str(j?.id || slugOrUri).trim();
+    const title = decodeEntities(str(j?.title || j?.job_title)).trim();
     if (!id || !title) return [];
-    const url = resolveUrl(str(j.url || (slugOrUri ? `/about-us/career-opportunities/${slugOrUri}` : "")), "https://www.eria.org") ?? "https://www.eria.org/about-us/career-opportunities";
-    const location = decodeEntities(str(j.location)).trim() || "Jakarta, Indonesia";
-    const desc = htmlToText(decodeEntities(str(j.content || j.description || j.short_desc || j.summary)));
+    const url = resolveUrl(str(j?.url || (slugOrUri ? `/about-us/career-opportunities/${slugOrUri}` : "")), "https://www.eria.org") ?? "https://www.eria.org/about-us/career-opportunities";
+    const location = decodeEntities(str(j?.location)).trim() || "Jakarta, Indonesia";
+    const desc = htmlToText(decodeEntities(str(j?.content || j?.description || j?.short_desc || j?.summary)));
     return [makeJob(slug, id, {
       company: "ERIA",
       title, location, description: desc || title,
       descriptionComplete: desc.length > 0 && desc.length <= LIST_CHARS,
-      url, applyUrl: url, validThrough: parseIdDate(j.closing_date ?? j.deadline),
+      url, applyUrl: url, validThrough: parseIdDate(j?.closing_date ?? j?.deadline),
     })];
   });
 }
@@ -680,8 +761,9 @@ async function fetchKarirCom(slug: string, company: string, origin: string): Pro
   const out: NormalizedJob[] = [];
   for (const m of html.matchAll(/<li\b[^>]*class=["'][^"']*b-property-item[^"']*["'][^>]*>([\s\S]*?)<\/li>/gi)) {
     const block = m[1];
-    const linkM = /<h2[^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i.exec(block);
-    const url = linkM ? resolveUrl(linkM[1], origin) : undefined;
+    const linkM = /<h2[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>/i.exec(block);
+    const href = linkM ? tagAttr(linkM[1], "href") : undefined;
+    const url = href ? resolveUrl(href, origin) : undefined;
     const title = linkM ? htmlToText(linkM[2]) : "";
     if (!url || !title) continue;
     const id = /\/opportunities\/([^/?#]+)/i.exec(url)?.[1] ?? hashId(url);
@@ -700,7 +782,8 @@ async function fetchTrakstar(slug: string, company: string, origin: string): Pro
   const html = await fetchPageText(`${origin}/jobs`);
   const chunks = html.split(/class=["'][^"']*js-careers-page-job-list-item/i).slice(1);
   return chunks.flatMap(block => {
-    const href = /href=["']([^"']*\/jobs\/[^"']+)["']/i.exec(block)?.[1];
+    const aTag = /<a\b[^>]*>/i.exec(block)?.[0] ?? block;
+    const href = tagAttr(aTag, "href") ?? /href=["']([^"']*\/jobs\/[^"']+)["']/i.exec(block)?.[1];
     const url = href ? resolveUrl(href, origin) : undefined;
     const title = htmlToText(/js-job-list-opening-name[^>]*>([\s\S]*?)<\/h\d>/i.exec(block)?.[1] ?? "");
     if (!url || !title) return [];
@@ -718,8 +801,9 @@ async function fetchJazzHr(slug: string, company: string, origin: string): Promi
   const html = await fetchPageText(`${origin}/apply`);
   const out: NormalizedJob[] = [];
   for (const m of html.matchAll(/<li\b[^>]*class=["'][^"']*list-group-item[^"']*["'][^>]*>([\s\S]*?)<\/li>/gi)) {
-    const link = /list-group-item-heading[\s\S]*?<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i.exec(m[1]);
-    const url = link ? resolveUrl(link[1], origin) : undefined;
+    const link = /list-group-item-heading[\s\S]*?<a\b([^>]*)>([\s\S]*?)<\/a>/i.exec(m[1]);
+    const href = link ? tagAttr(link[1], "href") : undefined;
+    const url = href ? resolveUrl(href, origin) : undefined;
     const title = link ? htmlToText(link[2]) : "";
     if (!url || !title) continue;
     const id = /\/apply\/([^/?#]+)/i.exec(url)?.[1] ?? hashId(url);
@@ -755,16 +839,27 @@ async function fetchBca(slug: string): Promise<NormalizedJob[]> {
 
 async function fetchDjarum(slug: string): Promise<NormalizedJob[]> {
   const byId = new Map<string, NormalizedJob>();
+  let truncated = false;
   for (let page = 1; page <= 4; page++) {
-    const html = await fetchPageText(`https://career.djarum.co.id/jobs?page=${page}`);
+    let html: string;
+    try {
+      html = await fetchPageText(`https://career.djarum.co.id/jobs?page=${page}`);
+    } catch (e) {
+      if (page > 1 && e instanceof NotFoundError) break;
+      throw e;
+    }
     let found = 0;
-    for (const m of html.matchAll(/<a\b[^>]*class=["'][^"']*\brow\b[^"']*\bresult\b[^"']*["'][^>]*href=["']([^"']*\/jobs\/([^/"']+)\/show)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-      const url = resolveUrl(m[1], "https://career.djarum.co.id");
-      const id = m[2];
-      const title = htmlToText(/<h5[^>]*>([\s\S]*?)<\/h5>/i.exec(m[3])?.[1] ?? "");
-      if (!url || !title) continue;
+    for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const attrs = m[1];
+      const cls = tagAttr(attrs, "class") ?? "";
+      const href = tagAttr(attrs, "href") ?? "";
+      if (!/\brow\b/.test(cls) || !/\bresult\b/.test(cls) || !/\/jobs\/([^/"']+)\/show/i.test(href)) continue;
+      const url = resolveUrl(href, "https://career.djarum.co.id");
+      const id = /\/jobs\/([^/"']+)\/show/i.exec(href)?.[1];
+      const title = htmlToText(/<h5[^>]*>([\s\S]*?)<\/h5>/i.exec(m[2])?.[1] ?? "");
+      if (!url || !id || !title) continue;
       found++;
-      const level = /Level\s*:\s*([^<\n]+)/i.exec(m[3])?.[1]?.trim();
+      const level = /Level\s*:\s*([^<\n]+)/i.exec(m[2])?.[1]?.trim();
       byId.set(id, makeJob(slug, id, {
         company: "Djarum",
         title, location: "Indonesia",
@@ -774,16 +869,20 @@ async function fetchDjarum(slug: string): Promise<NormalizedJob[]> {
       }));
     }
     if (!found) break;
+    if (page === 4) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchPolytron(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://karir.polytron.co.id/");
-  const cards = html.split(/class=["'][^"']*sm-margin/i).slice(1);
+  const jobArea = html.split(/id=["']job-list["']/i)[1]?.split(/<\/section>|<footer\b/i)[0] ?? html;
+  const cards = jobArea.split(/class=["'][^"']*\bsm-margin\b/i).slice(1);
   return cards.flatMap(card => {
     const title = htmlToText(/id=["']title["'][^>]*>([\s\S]*?)<\/div>/i.exec(card)?.[1] ?? "");
-    const url = resolveUrl(/href=["']([^"']+)["']/i.exec(card)?.[1] ?? "", "https://karir.polytron.co.id");
+    const href = /<a\b[^>]*href=["']([^"']*Karir_detil[^"']*|[^"']+)["'][^>]*>/i.exec(card)?.[1] ?? "";
+    const url = resolveUrl(href, "https://karir.polytron.co.id");
     if (!title || !url) return [];
     const desc = htmlToText(/id=["']description-font["'][^>]*>([\s\S]*?)<\/div>/i.exec(card)?.[1] ?? "");
     const id = hashId(url);
@@ -800,11 +899,13 @@ async function fetchPolytron(slug: string): Promise<NormalizedJob[]> {
 async function fetchStockbit(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://careers.stockbit.com/jobs");
   const out: NormalizedJob[] = [];
-  for (const m of html.matchAll(/<a\b[^>]*href=["'](\/jobs\/([^"'/?#]+))["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const url = resolveUrl(m[1], "https://careers.stockbit.com");
-    const id = m[2];
-    const card = m[3];
-    if (!url || !card.includes("jobs-card")) continue;
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const href = tagAttr(m[1], "href") ?? "";
+    if (!href.startsWith("/jobs/")) continue;
+    const url = resolveUrl(href, "https://careers.stockbit.com");
+    const id = href.replace(/^\/jobs\//, "").split(/[/?#]/)[0];
+    const card = m[2];
+    if (!url || !id || !card.includes("jobs-card")) continue;
     const rawHeading = htmlToText(/class=["'][^"']*jobs-card["'][^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i.exec(card)?.[1] ?? "");
     const title = rawHeading.replace(/\s*-\s*Jakarta\s*$/i, "").trim();
     if (!title) continue;
@@ -824,8 +925,11 @@ async function fetchStockbit(slug: string): Promise<NormalizedJob[]> {
 async function fetchVidio(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://careers.vidio.com/careers");
   const out: NormalizedJob[] = [];
-  for (const m of html.matchAll(/<a\b[^>]*class=["'][^"']*\bb-job\b[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const url = resolveUrl(m[1], "https://careers.vidio.com");
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const cls = tagAttr(m[1], "class") ?? "";
+    if (!/\bb-job\b/.test(cls)) continue;
+    const href = tagAttr(m[1], "href") ?? "";
+    const url = resolveUrl(href, "https://careers.vidio.com");
     const title = htmlToText(/b-job__name[^>]*>([\s\S]*?)<\/div>/i.exec(m[2])?.[1] ?? "");
     if (!url || !title) continue;
     const location = htmlToText(/b-job__location[^>]*>([\s\S]*?)<\/div>/i.exec(m[2])?.[1] ?? "") || "Jakarta, Indonesia";
@@ -846,7 +950,7 @@ async function fetchHaritaNickel(slug: string): Promise<NormalizedJob[]> {
   const cards = html.split(/class=["'][^"']*\bjob-box(?=["'\s])/i).slice(1);
   return cards.flatMap(card => {
     const title = htmlToText(/card-title[^>]*>([\s\S]*?)<\/h\d>/i.exec(card)?.[1] ?? "");
-    const url = resolveUrl(/href=["']([^"']*\/jobs\/job-detail\/([^"'/?#]+))["']/i.exec(card)?.[1] ?? "", "https://careers.haritanickel.com");
+    const url = resolveUrl(/href=["']([^"']*\/jobs\/job-detail\/[^"'?#]+)["']/i.exec(card)?.[1] ?? "", "https://careers.haritanickel.com");
     const id = /\/jobs\/job-detail\/([^/?#]+)/i.exec(url ?? "")?.[1];
     if (!title || !url || !id) return [];
     const locs = [...card.matchAll(/job-location[^>]*>([\s\S]*?)<\/div>/gi)].map(x => htmlToText(x[1])).filter(Boolean);
@@ -864,13 +968,14 @@ async function fetchHaritaNickel(slug: string): Promise<NormalizedJob[]> {
 async function fetchBankSinarmas(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://www.banksinarmas.com/id/karir/lowongan");
   const out: NormalizedJob[] = [];
-  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']*\/lowongan\/detail\/([^"'/?#]+))["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const url = resolveUrl(m[1], "https://www.banksinarmas.com");
-    const id = m[2];
-    const title = htmlToText(/spanposisi[^>]*>([\s\S]*?)<\/span>/i.exec(m[3])?.[1] ?? "");
-    if (!url || !title) continue;
-    const desc = htmlToText(/spanposisidetail[^>]*>([\s\S]*?)<\/div>/i.exec(m[3])?.[1] ?? "");
-    const exp = /Expired\s*:\s*(\d{4}-\d{2}-\d{2})/i.exec(m[3])?.[1];
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const href = tagAttr(m[1], "href") ?? "";
+    const id = /\/lowongan\/detail\/([^"'/?#]+)/i.exec(href)?.[1];
+    const url = id ? resolveUrl(href, "https://www.banksinarmas.com") : undefined;
+    const title = htmlToText(/spanposisi[^>]*>([\s\S]*?)<\/span>/i.exec(m[2])?.[1] ?? "");
+    if (!url || !id || !title) continue;
+    const desc = htmlToText(/spanposisidetail[^>]*>([\s\S]*?)<\/div>/i.exec(m[2])?.[1] ?? "");
+    const exp = /Expired\s*:\s*(\d{4}-\d{2}-\d{2})/i.exec(m[2])?.[1];
     out.push(makeJob(slug, id, {
       company: "Bank Sinarmas",
       title, location: "Indonesia",
@@ -886,11 +991,19 @@ async function fetchCitibankId(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://jobs.citi.com/search-jobs/Indonesia/287/2/1643084/-5/120/50/2");
   const out: NormalizedJob[] = [];
   for (const m of html.matchAll(/<li\b[^>]*class=["'][^"']*sr-job-item[^"']*["'][^>]*>([\s\S]*?)<\/li>/gi)) {
-    const link = /<a\b[^>]*class=["'][^"']*sr-job-item__link[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i.exec(m[1]);
-    const url = link ? resolveUrl(link[1], "https://jobs.citi.com") : undefined;
-    const title = link ? htmlToText(link[2]) : "";
+    let url: string | undefined;
+    let title = "";
+    let dataId: string | undefined;
+    for (const a of m[1].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const cls = tagAttr(a[1], "class") ?? "";
+      if (!/sr-job-item__link/i.test(cls)) continue;
+      url = resolveUrl(tagAttr(a[1], "href") ?? "", "https://jobs.citi.com");
+      title = htmlToText(a[2]);
+      dataId = tagAttr(a[1], "data-job-id");
+      break;
+    }
     if (!url || !title) continue;
-    const id = /data-job-id=["']([^"']+)["']/i.exec(m[1])?.[1] ?? hashId(url);
+    const id = dataId ?? hashId(url);
     const location = htmlToText(/sr-job-location[^>]*>([\s\S]*?)<\/span>/i.exec(m[1])?.[1] ?? "") || "Indonesia";
     out.push(makeJob(slug, id, {
       company: "Citibank Indonesia",
@@ -905,14 +1018,16 @@ async function fetchCitibankId(slug: string): Promise<NormalizedJob[]> {
 async function fetchErajaya(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://career.erajaya.com/main/jobs");
   const byId = new Map<string, NormalizedJob>();
+  let truncated = false;
   for (const push of html.matchAll(/self\.__next_f\.push\(\[\s*1\s*,\s*"([\s\S]*?)"\s*\]\)/g)) {
     if (!push[1].includes("jobVacancyData")) continue;
-    const safeChunk = push[1].replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-    const unescaped = JSON.parse(`"${safeChunk}"`);
+    const unescaped = unescapeNextChunk(push[1]);
     const rawObj = extractBalanced(unescaped, '"jobVacancyData":', "{", "}");
     if (!rawObj) continue;
     const parsed = JSON.parse(rawObj);
-    for (const r of Array.isArray(parsed?.data) ? parsed.data : []) {
+    const total = Number(parsed?.total?.[0]?.total ?? 0);
+    const rows = expectArray<any>(parsed?.data);
+    for (const r of rows) {
       const id = str(r?.id).trim();
       const title = decodeEntities(str(r?.job_title_aliases || r?.title)).trim();
       if (!id || !title) continue;
@@ -928,17 +1043,28 @@ async function fetchErajaya(slug: string): Promise<NormalizedJob[]> {
         postedAt: parseIdDate(str(r?.published_date).replace(/^\$D/, "")),
       }));
     }
+    if (total > rows.length) truncated = true;
   }
-  return [...byId.values()];
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchLokrMagang(slug: string): Promise<NormalizedJob[]> {
   const byId = new Map<string, NormalizedJob>();
+  let truncated = false;
   for (let page = 1; page <= 3; page++) {
-    const html = await fetchPageText(page === 1 ? "https://lokr.id/magang" : `https://lokr.id/magang?halaman=${page}`);
+    let html: string;
+    try {
+      html = await fetchPageText(page === 1 ? "https://lokr.id/magang" : `https://lokr.id/magang?halaman=${page}`);
+    } catch (e) {
+      if (page > 1 && e instanceof NotFoundError) break;
+      throw e;
+    }
     let found = 0;
-    for (const m of html.matchAll(/<a\b[^>]*href=["'](\/job-opening\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-      const url = resolveUrl(m[1], "https://lokr.id");
+    for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href = tagAttr(m[1], "href") ?? "";
+      if (!href.startsWith("/job-opening/")) continue;
+      const url = resolveUrl(href, "https://lokr.id");
       const title = htmlToText(/<h3[^>]*>([\s\S]*?)<\/h3>/i.exec(m[2])?.[1] ?? "");
       if (!url || !title) continue;
       found++;
@@ -946,7 +1072,8 @@ async function fetchLokrMagang(slug: string): Promise<NormalizedJob[]> {
       const parts = (ps[0] ?? "").split(/\s*·\s*/).filter(Boolean);
       const company = parts[0] || "Lokr Partner";
       const location = parts[2] || parts[1] || "Indonesia";
-      const id = m[1].split("-").pop() || hashId(url);
+      const slugPart = href.replace(/^\/job-opening\//, "").replace(/[/?#].*$/, "");
+      const id = slugPart ? hashId(slugPart) : hashId(url);
       byId.set(id, makeJob(slug, id, {
         company, title, location,
         description: `${title} at ${company} (${parts.join(" · ") || location}).`,
@@ -957,8 +1084,10 @@ async function fetchLokrMagang(slug: string): Promise<NormalizedJob[]> {
       }));
     }
     if (!found) break;
+    if (page === 3) truncated = true;
   }
-  return markTruncated([...byId.values()]);
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
 }
 
 async function fetchMagangDpr(slug: string): Promise<NormalizedJob[]> {
@@ -986,11 +1115,12 @@ async function fetchItsCareer(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://careers.its.ac.id/lowongan");
   const cards = html.split(/class=["'][^"']*job-block\b/i).slice(1);
   return cards.flatMap(card => {
-    const link = /<h4[^>]*>\s*<a\b[^>]*href=["']([^"']*\/lowongan\/([^"'/?#]+))["'][^>]*>([\s\S]*?)<\/a>/i.exec(card);
-    const url = link ? resolveUrl(link[1], "https://careers.its.ac.id") : undefined;
-    const title = link ? htmlToText(link[3]) : "";
-    if (!url || !title) return [];
-    const id = link![2];
+    const link = /<h4[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>/i.exec(card);
+    const href = link ? tagAttr(link[1], "href") : undefined;
+    const id = href ? /\/lowongan\/([^"'/?#]+)/.exec(href)?.[1] : undefined;
+    const url = href && id ? resolveUrl(href, "https://careers.its.ac.id") : undefined;
+    const title = link ? htmlToText(link[2]) : "";
+    if (!url || !id || !title) return [];
     const company = htmlToText(/\/perusahaan\/[^>]*>([\s\S]*?)<\/a>/i.exec(card)?.[1] ?? "") || "ITS Career Partner";
     const loc = htmlToText(/title=["']Lokasi:?["'][^>]*>([\s\S]*?)<\/li>/i.exec(card)?.[1] ?? "") || "Indonesia";
     const dept = htmlToText(/title=["']Kategori["'][^>]*>([\s\S]*?)<\/li>/i.exec(card)?.[1] ?? "") || undefined;
@@ -1007,11 +1137,19 @@ async function fetchItsCareer(slug: string): Promise<NormalizedJob[]> {
 async function fetchBinusCareer(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://binuscareer.com/job/");
   const out: NormalizedJob[] = [];
-  for (const m of html.matchAll(/<article\b[^>]*class=["'][^"']*\bjob\b[^"']*["'][^>]*id=["']([^"']+)["'][^>]*>([\s\S]*?)<\/article>/gi)) {
-    const id = m[1].replace(/^job-/, "");
+  for (const m of html.matchAll(/<article\b([^>]*)>([\s\S]*?)<\/article>/gi)) {
+    const cls = tagAttr(m[1], "class") ?? "";
+    const rawId = tagAttr(m[1], "id") ?? "";
+    if (!/\bjob\b/.test(cls) || !rawId) continue;
+    const id = rawId.replace(/^job-/, "");
     const title = htmlToText(/job-title[^>]*>([\s\S]*?)<\/h\d>/i.exec(m[2])?.[1] ?? "");
-    const href = /<a\b[^>]*href=["']([^"']+)["'][^>]*class=["'][^"']*job-permalink/i.exec(m[2])?.[1]
-      ?? /<a\b[^>]*class=["'][^"']*job-permalink[^"']*["'][^>]*href=["']([^"']+)["']/i.exec(m[2])?.[1];
+    let href: string | undefined;
+    for (const a of m[2].matchAll(/<a\b([^>]*)>/gi)) {
+      if (/\bjob-permalink\b/i.test(tagAttr(a[1], "class") ?? "")) {
+        href = tagAttr(a[1], "href");
+        break;
+      }
+    }
     const url = href ? resolveUrl(href, "https://binuscareer.com") : undefined;
     if (!id || !title || !url) continue;
     const loc = htmlToText(/job-location[^>]*>([\s\S]*?)<\/span>/i.exec(m[2])?.[1] ?? "") || "Indonesia";
@@ -1029,23 +1167,25 @@ async function fetchBinusCareer(slug: string): Promise<NormalizedJob[]> {
 
 async function fetchAseanSecretariat(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://careers.asean.org/");
-  const tbody = /<table[^>]*table-striped[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/i.exec(html)?.[1] ?? "";
+  const table = /<table[^>]*table-striped[\s\S]*?<\/table>/i.exec(html)?.[0] ?? "";
+  const body = /<tbody[^>]*>([\s\S]*?)<\/tbody>/i.exec(table)?.[1] ?? table;
   const out: NormalizedJob[] = [];
-  for (const tr of tbody.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+  for (const tr of body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
     const tds = [...tr[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(c => c[1]);
     if (tds.length < 5) continue;
     const ref = htmlToText(tds[0]);
     const title = htmlToText(tds[1]);
     const desc = htmlToText(tds[2]);
     const href = /href=["']([^"']+)["']/i.exec(tds.at(-1) ?? "")?.[1];
-    const url = href ? resolveUrl(href, "https://careers.asean.org") : "https://careers.asean.org/";
+    const url = href ? resolveUrl(href, "https://careers.asean.org") : undefined;
     if (!title) continue;
+    const resolvedUrl = url ?? "https://careers.asean.org/";
     const id = ref || hashId(title);
     out.push(makeJob(slug, id, {
       company: "ASEAN Secretariat",
       title, location: "Jakarta, Indonesia",
-      description: desc || title, descriptionComplete: false,
-      url: url ?? "https://careers.asean.org/", applyUrl: url ?? "https://careers.asean.org/",
+      description: desc || title, descriptionComplete: !url,
+      url: resolvedUrl, applyUrl: resolvedUrl,
       postedAt: parseIdDate(htmlToText(tds[3])), validThrough: parseIdDate(htmlToText(tds[4])),
     }));
   }
@@ -1054,9 +1194,10 @@ async function fetchAseanSecretariat(slug: string): Promise<NormalizedJob[]> {
 
 async function fetchCsisId(slug: string): Promise<NormalizedJob[]> {
   const html = await fetchPageText("https://www.csis.or.id/careers/");
-  const section = /id=["']internship["'][\s\S]*?<tbody>([\s\S]*?)<\/tbody>/i.exec(html)?.[1] ?? "";
+  const tabSlice = html.split(/<div\b[^>]*id=["']internship["'][^>]*>/i)[1]?.split(/<div\b[^>]*class=["'][^"']*tab-pane/i)[0] ?? "";
+  const table = /<table\b[\s\S]*?<\/table>/i.exec(tabSlice)?.[0] ?? "";
   const out: NormalizedJob[] = [];
-  for (const h of section.matchAll(/<h5[^>]*>([\s\S]*?)<\/h5>/gi)) {
+  for (const h of table.matchAll(/<h5[^>]*>([\s\S]*?)<\/h5>/gi)) {
     const title = htmlToText(h[1]);
     if (!title) continue;
     const id = hashId(title);
@@ -1064,7 +1205,7 @@ async function fetchCsisId(slug: string): Promise<NormalizedJob[]> {
       company: "CSIS Indonesia",
       title, location: "Jakarta, Indonesia",
       description: `${title} at Centre for Strategic and International Studies (CSIS) Indonesia.`,
-      descriptionComplete: false,
+      descriptionComplete: true, // index page owns no dedicated per-role URL
       url: "https://www.csis.or.id/careers/", applyUrl: "https://www.csis.or.id/careers/",
       employmentType: "Internship",
     }));
@@ -1072,7 +1213,48 @@ async function fetchCsisId(slug: string): Promise<NormalizedJob[]> {
   return out;
 }
 
-// ---------------- Registry ----------------
+// ---------------- Allowlisted Origins + Registry ----------------
+
+const PORTAL_ORIGINS: Record<string, readonly string[]> = {
+  indofood: ["https://career.indofood.com"],
+  orangtua: ["https://career.ot.id"],
+  seabank: ["https://www.seabank.co.id"],
+  sea: ["https://career.sea.com"],
+  goto: ["https://jobs.lever.co", "https://jobs.eu.lever.co"],
+  pamapersada: ["https://career.pamapersada.com"],
+  "pertamina-patra": ["https://onefis.pertamina.com"],
+  "toyota-astra": ["https://recruitment.toyota.astra.co.id"],
+  "kantar-id": ["https://careers.kantar.com", "https://kantar.wd3.myworkdayjobs.com"],
+  "bisnis-id": ["https://karier.bisnisindonesia.id"],
+  "forvis-mazars-id": ["https://careers-asia.forvismazars.com"],
+  ruangguru: ["https://career.ruangguru.com"],
+  "cpi-id": ["https://www.climatepolicyinitiative.org"],
+  "konservasi-id": ["https://konservasi-id.org"],
+  "ugm-career": ["https://alumni.ugm.ac.id"],
+  "undip-career": ["https://komunikasi.fisip.undip.ac.id"],
+  "kemenkeu-magang": ["https://magang.kemenkeu.go.id"],
+  ecc: ["https://opa.ecc.co.id"],
+  eria: ["https://www.eria.org"],
+  emtek: ["https://emtek.karir.com"],
+  hanabank: ["https://hanabank.karir.com"],
+  telkomsel: ["https://tsel.hire.trakstar.com"],
+  populix: ["https://populix.applytojob.com"],
+  bca: ["https://karir.bca.co.id"],
+  djarum: ["https://career.djarum.co.id"],
+  polytron: ["https://karir.polytron.co.id"],
+  stockbit: ["https://careers.stockbit.com"],
+  vidio: ["https://careers.vidio.com"],
+  "harita-nickel": ["https://careers.haritanickel.com"],
+  "bank-sinarmas": ["https://www.banksinarmas.com"],
+  "citibank-id": ["https://jobs.citi.com"],
+  erajaya: ["https://career.erajaya.com"],
+  "lokr-magang": ["https://lokr.id"],
+  "magang-dpr": ["https://magang.dpr.go.id"],
+  "its-career": ["https://careers.its.ac.id"],
+  "binus-career": ["https://binuscareer.com"],
+  "asean-secretariat": ["https://careers.asean.org"],
+  "csis-id": ["https://www.csis.or.id"],
+};
 
 const CUSTOM_PORTALS: Record<string, (slug: string) => Promise<NormalizedJob[]>> = {
   indofood: fetchIndofood,
@@ -1106,7 +1288,7 @@ const CUSTOM_PORTALS: Record<string, (slug: string) => Promise<NormalizedJob[]>>
   }),
   "undip-career": slug => fetchWpRest(slug, {
     company: "Undip Career",
-    endpoint: "https://komunikasi.fisip.undip.ac.id/v1/wp-json/wp/v2/posts?categories=334",
+    endpoint: "https://komunikasi.fisip.undip.ac.id/v1/wp-json/wp/v2/posts?categories=334&per_page=20&page=1",
     defaultLocation: "Indonesia",
   }),
   "kemenkeu-magang": fetchKemenkeu,
@@ -1139,9 +1321,29 @@ export async function fetchBoard(slug: string): Promise<NormalizedJob[]> {
   return fetcher(slug);
 }
 
-/** Hydrate full text for custom HTML/JSON-LD detail pages when listed with snippets only. */
-export async function customIdPostingDetails(url: string): Promise<PostingDetails | undefined> {
-  if (!/^https?:\/\//i.test(url)) return undefined;
-  const html = await fetchPageText(url);
-  return parsePostingPage(html, () => /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? "");
+/** Validate url against the portal's origin allowlist (including redirects) and extract PostingDetails. */
+export async function customIdPostingDetails(slug: string, rawUrl: string): Promise<PostingDetails | undefined> {
+  const allowed = PORTAL_ORIGINS[slug];
+  if (!allowed) throw new Error(`Unexpected custom_id portal: ${slug}`);
+  const initial = resolveUrl(rawUrl, allowed[0], allowed);
+  if (!initial) throw new Error(`Unexpected custom_id posting URL for ${slug}`);
+  let target: string = initial;
+
+  for (let hop = 0; hop < 3; hop++) {
+    const res = await rawFetch(target, {
+      headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+      redirect: "manual",
+    });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      const loc = res.headers.get("location");
+      const next: string | undefined = loc ? resolveUrl(loc, target, allowed) : undefined;
+      if (!next) throw new Error(`Unexpected custom_id redirect for ${slug}`);
+      target = next;
+      continue;
+    }
+    const html = await res.text();
+    return parsePostingPage(html, () => /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? "");
+  }
+  throw new Error(`Too many redirects fetching custom_id posting for ${slug}`);
 }

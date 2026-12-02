@@ -132,9 +132,9 @@ async function fetchPostingDetails(job: Job): Promise<PostingDetails | undefined
     case "oracle":
       return oraclePostingDetails(slug, id);
     case "manatal":
-      return manatalPostingDetails(job.url);
+      return manatalPostingDetails(slug, job.url);
     case "custom_id":
-      return customIdPostingDetails(job.url);
+      return customIdPostingDetails(slug, job.url);
     default:
       return undefined;
   }

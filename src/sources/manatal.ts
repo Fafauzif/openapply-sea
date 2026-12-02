@@ -9,6 +9,16 @@ import { parsePostingPage, type PostingDetails } from "./posting-page.js";
 const ORIGIN = "https://www.careers-page.com";
 const MAX_PAGES = 10;
 
+export function manatalPostingUrl(slug: string, rawUrl: string): URL {
+  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(slug)) throw new Error(`Invalid Manatal board slug: ${slug}`);
+  let u: URL;
+  try { u = new URL(rawUrl, ORIGIN); } catch { throw new Error("Unexpected Manatal posting URL"); }
+  if (u.origin !== ORIGIN || u.username || u.password || !u.pathname.startsWith(`/${slug}/job/`)) {
+    throw new Error("Unexpected Manatal posting URL");
+  }
+  return u;
+}
+
 export async function fetchBoard(slug: string): Promise<NormalizedJob[]> {
   if (!/^[a-z0-9][a-z0-9_-]*$/i.test(slug)) throw new Error(`Invalid Manatal board slug: ${slug}`);
   const byId = new Map<string, NormalizedJob>();
@@ -45,20 +55,30 @@ export async function fetchBoard(slug: string): Promise<NormalizedJob[]> {
       }
     }
     const nextUrl = nonempty(data?.next);
-    if (!nextUrl || !nextUrl.startsWith(`${ORIGIN}/`)) {
-      url = null;
-    } else if (page === MAX_PAGES - 1) {
-      truncated = true;
+    if (!nextUrl) {
       url = null;
     } else {
-      url = nextUrl;
+      let next: URL | undefined;
+      try { next = new URL(nextUrl, ORIGIN); } catch { next = undefined; }
+      if (!next || next.hostname !== "www.careers-page.com" || !/^https?:$/.test(next.protocol) ||
+          !next.pathname.startsWith(`/api/v1.0/c/${slug}/jobs/`)) {
+        truncated = true;
+        url = null;
+      } else if (page === MAX_PAGES - 1) {
+        truncated = true;
+        url = null;
+      } else {
+        next.protocol = "https:";
+        url = next.href;
+      }
     }
   }
   const out = [...byId.values()];
   return truncated ? markTruncated(out) : out;
 }
 
-export async function manatalPostingDetails(url: string): Promise<PostingDetails | undefined> {
-  const html = await fetchText(url);
-  return parsePostingPage(html, () => "");
+export async function manatalPostingDetails(slug: string, url: string): Promise<PostingDetails | undefined> {
+  const safeUrl = manatalPostingUrl(slug, url);
+  const html = await fetchText(safeUrl.href);
+  return parsePostingPage(html, () => /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html)?.[1] ?? "");
 }

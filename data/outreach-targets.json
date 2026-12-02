@@ -3556,5 +3556,627 @@
       "Portfolio Operations Lead",
       "Platform and Community Lead"
     ]
+  },
+  {
+    "company": "Alfamart",
+    "category": "Consumer retail food beauty pharma / Retail",
+    "location": "ID",
+    "careers_url": "https://alfakarir.alfamart.co.id/vacancy_home",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Kawan Lama Group",
+    "category": "Consumer retail food beauty pharma / Retail",
+    "location": "ID",
+    "careers_url": "https://karir.kawanlamagroup.com/JobOpenings/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Matahari Department Store",
+    "category": "Consumer retail food beauty pharma / Retail",
+    "location": "ID",
+    "careers_url": "https://matahari.com/pages/job-vacancies#gbaid31123",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Super Indo",
+    "category": "Consumer retail food beauty pharma / Retail",
+    "location": "ID",
+    "careers_url": "https://superindo.jobseeker.software/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Ranch Market",
+    "category": "Consumer retail food beauty pharma / Retail",
+    "location": "ID",
+    "careers_url": "https://ranchmarket.jobseeker.software/vacancy",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Bio Farma",
+    "category": "Consumer retail food beauty pharma / Pharma",
+    "location": "ID",
+    "careers_url": "https://rekrutmen.biofarma.co.id/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Starbucks Indonesia",
+    "category": "Consumer retail food beauty pharma / F&B",
+    "location": "ID",
+    "careers_url": "https://www.starbucks.co.id/about-us/career-center/support-center-careers",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Wings Surya",
+    "category": "Consumer retail food beauty pharma / FMCG",
+    "location": "ID",
+    "careers_url": "https://join.wingssurya.com/id/auth/login",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "BRI",
+    "category": "banking",
+    "location": "ID",
+    "careers_url": "https://bri.co.id/in/web/erecruitment/lowongan-pekerjaan",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "BTN",
+    "category": "banking",
+    "location": "ID",
+    "careers_url": "https://www.btn.co.id/id/karir",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "Zurich Indonesia",
+    "category": "insurance",
+    "location": "ID",
+    "careers_url": "https://www.zurich.co.id/karir",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Bank Muamalat",
+    "category": "banking",
+    "location": "ID",
+    "careers_url": "https://mhpmobile.bankmuamalat.co.id/job/jobvacancy.php",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "Bank Jakarta",
+    "category": "banking",
+    "location": "ID",
+    "careers_url": "https://www.bankjakarta.co.id/karir",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "MNC Group",
+    "category": "conglomerates",
+    "location": "ID",
+    "careers_url": "https://www.jobsmnc.co.id/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "Panin Dai-ichi Life",
+    "category": "insurance",
+    "location": "ID",
+    "careers_url": "https://www.panindai-ichilife.co.id/id/karir-index/carrer",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "BRI Danareksa Sekuritas",
+    "category": "capital_markets",
+    "location": "ID",
+    "careers_url": "https://www.bridanareksasekuritas.co.id/front/career",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Samuel Sekuritas",
+    "category": "capital_markets",
+    "location": "ID",
+    "careers_url": "https://samuel.co.id/career/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Tokio Marine Indonesia",
+    "category": "insurance",
+    "location": "ID",
+    "careers_url": "https://www.tokiomarine.com/id/id/non-life/about-us/general-insurance/careers/career-openings.html",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Adaro Andalan Indonesia",
+    "category": "Mining and metals",
+    "location": "ID",
+    "careers_url": "https://adarocareer.com/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "AKR Corporindo",
+    "category": "Energy and oil & gas",
+    "location": "ID",
+    "careers_url": "https://careers.akr.co.id/vacancies",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Indika Energy",
+    "category": "Energy and oil & gas",
+    "location": "ID",
+    "careers_url": "https://indikaenergy.co.id/vacancies/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "KAI Commuter",
+    "category": "Logistics and transport",
+    "location": "ID",
+    "careers_url": "https://www.kci.id/karir",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "PAL Indonesia",
+    "category": "Manufacturing",
+    "location": "ID",
+    "careers_url": "https://www.pal.co.id/category/karir/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Pelabuhan Samudera Palaran",
+    "category": "Logistics and transport",
+    "location": "ID",
+    "careers_url": "https://www.samudera.id/psp/career",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "PLN Icon Plus",
+    "category": "Utilities",
+    "location": "ID",
+    "careers_url": "https://plniconplus.co.id/career",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Semen Padang",
+    "category": "Manufacturing",
+    "location": "ID",
+    "careers_url": "https://semenpadang.sig.id/id/karir",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "SiCepat Ekspres",
+    "category": "Logistics and transport",
+    "location": "ID",
+    "careers_url": "https://career.sicepat.com/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Summarecon Agung",
+    "category": "Property",
+    "location": "ID",
+    "careers_url": "https://career.summarecon.com/vacancy-detail/all-positions",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Gojek",
+    "category": "Indonesia and SEA technology, SaaS, AI, fintech and startups",
+    "location": "ID",
+    "careers_url": "https://gojek.jobs",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "Kredivo",
+    "category": "Indonesia and SEA technology, SaaS, AI, fintech and startups",
+    "location": "ID",
+    "careers_url": "https://kredivocorp.com/careers/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "Lazada",
+    "category": "Indonesia and SEA technology, SaaS, AI, fintech and startups",
+    "location": "ID",
+    "careers_url": "https://www.lazada.co.id/en/careers/job-search/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Strategy & Corporate Development Lead",
+      "Digital Product Lead",
+      "Campus & Early Careers Lead"
+    ]
+  },
+  {
+    "company": "Alvarez & Marsal Indonesia",
+    "category": "Consulting, Market Research, Creative and Media, Legal and Advisory",
+    "location": "ID",
+    "careers_url": "https://careers.alvarezandmarsal.com/search/jobs/in/country/indonesia",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Practice Partner",
+      "Consulting Manager",
+      "Talent Acquisition Lead"
+    ]
+  },
+  {
+    "company": "Arthur D. Little Indonesia",
+    "category": "Consulting, Market Research, Creative and Media, Legal and Advisory",
+    "location": "ID",
+    "careers_url": "https://www.adlittle.com/en/country/indonesia",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Practice Partner",
+      "Consulting Manager",
+      "Talent Acquisition Lead"
+    ]
+  },
+  {
+    "company": "The Jakarta Post",
+    "category": "Consulting, Market Research, Creative and Media, Legal and Advisory",
+    "location": "ID",
+    "careers_url": "https://www.thejakartapost.com/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Practice Partner",
+      "Consulting Manager",
+      "Talent Acquisition Lead"
+    ]
+  },
+  {
+    "company": "MUC Consulting",
+    "category": "Consulting, Market Research, Creative and Media, Legal and Advisory",
+    "location": "ID",
+    "careers_url": "https://muc.co.id/en/career/join-us",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Practice Partner",
+      "Consulting Manager",
+      "Talent Acquisition Lead"
+    ]
+  },
+  {
+    "company": "UMBRA",
+    "category": "Consulting, Market Research, Creative and Media, Legal and Advisory",
+    "location": "ID",
+    "careers_url": "https://umbra.law/why-work-with-us/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Practice Partner",
+      "Consulting Manager",
+      "Talent Acquisition Lead"
+    ]
+  },
+  {
+    "company": "INDEF",
+    "category": "Think tank and policy",
+    "location": "ID",
+    "careers_url": "https://indef.or.id/karir/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Research Program Lead",
+      "Communications & Partnerships Lead",
+      "People Operations Lead"
+    ]
+  },
+  {
+    "company": "Otoritas Jasa Keuangan",
+    "category": "Public institution",
+    "location": "ID",
+    "careers_url": "https://ojk.go.id/id/karir/default.aspx",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "JobStreet Indonesia",
+    "category": "Job board",
+    "location": "ID",
+    "careers_url": "https://id.jobstreet.com/internship-magang-jobs/in-Jakarta",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Pintarnya",
+    "category": "Job board",
+    "location": "ID",
+    "careers_url": "https://pintarnya.com/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Universitas Indonesia Career Development Center",
+    "category": "Campus career development centers",
+    "location": "ID",
+    "careers_url": "https://cdc.ui.ac.id/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Career Center Coordinator",
+      "Employer Relations Officer"
+    ]
+  },
+  {
+    "company": "Universitas Airlangga PKKA",
+    "category": "campus career center",
+    "location": "ID",
+    "careers_url": "https://career.unair.ac.id/jobseeker/job-portal",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Career Center Coordinator",
+      "Employer Relations Officer"
+    ]
+  },
+  {
+    "company": "Universitas Prasetiya Mulya Career Development Center",
+    "category": "University career centers",
+    "location": "ID",
+    "careers_url": "https://www.prasetiyamulya.ac.id/apps/cdc/job",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
+  },
+  {
+    "company": "Climatebase",
+    "category": "Global Remote, Impact, Policy and Climate Job Boards",
+    "location": "ID",
+    "careers_url": "https://climatebase.org/jobs",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Research Program Lead",
+      "Communications & Partnerships Lead",
+      "People Operations Lead"
+    ]
+  },
+  {
+    "company": "ReliefWeb",
+    "category": "Global Remote, Impact, Policy and Climate Job Boards",
+    "location": "ID",
+    "careers_url": "https://reliefweb.int/jobs",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Research Program Lead",
+      "Communications & Partnerships Lead",
+      "People Operations Lead"
+    ]
+  },
+  {
+    "company": "Impactpool",
+    "category": "Global Remote, Impact, Policy and Climate Job Boards",
+    "location": "ID",
+    "careers_url": "https://www.impactpool.org/search",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Research Program Lead",
+      "Communications & Partnerships Lead",
+      "People Operations Lead"
+    ]
+  },
+  {
+    "company": "80,000 Hours",
+    "category": "Global Remote, Impact, Policy and Climate Job Boards",
+    "location": "ID",
+    "careers_url": "https://jobs.80000hours.org/",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Research Program Lead",
+      "Communications & Partnerships Lead",
+      "People Operations Lead"
+    ]
+  },
+  {
+    "company": "Wellfound",
+    "category": "Global startup job board",
+    "location": "ID",
+    "careers_url": "https://wellfound.com/location/indonesia",
+    "ats_if_known": "WAF / Login-gated or manual portal (check in browser)",
+    "timing_status": "manual_portal_check",
+    "target_outreach_titles": [
+      "Brand & Marketing Lead",
+      "Strategy / Growth Lead",
+      "Campus Recruitment Lead"
+    ]
   }
 ]

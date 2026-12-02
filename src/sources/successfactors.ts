@@ -4,7 +4,7 @@
  */
 import type { NormalizedJob } from "../types.js";
 import { decodeEntities, detectRemote, htmlToText, titleCase, toIso } from "../text.js";
-import { fetchText, markTruncated } from "./http.js";
+import { fetchText, getJson, markTruncated, str } from "./http.js";
 import { classBodies, itempropDescription, parsePostingPage, type PostingDetails } from "./posting-page.js";
 
 const MAX_PAGES = 20;
@@ -111,6 +111,51 @@ function nextStartRow(html: string, url: URL, current: number, results: string):
   return Number.isFinite(next) ? next : undefined;
 }
 
+async function fetchCsbBoard(host: string, slug: string, company: string): Promise<NormalizedJob[]> {
+  const byId = new Map<string, NormalizedJob>();
+  let total = Infinity;
+  let truncated = false;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    let data: any;
+    try {
+      data = await getJson<any>(`https://${host}/services/recruiting/v1/jobs`, {
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: { keywords: "", locale: "en_GB", location: "", pageNumber: page, sortBy: "recent" },
+      });
+    } catch {
+      if (page === 0) return [];
+      truncated = true;
+      break;
+    }
+    const items = Array.isArray(data?.jobSearchResult) ? data.jobSearchResult : [];
+    if (page === 0 && typeof data?.totalJobs === "number") total = data.totalJobs;
+    if (items.length === 0) break;
+    const before = byId.size;
+    for (const row of items) {
+      const r = row?.response ?? row;
+      const reqId = str(r?.id).trim();
+      const title = decodeEntities(str(r?.unifiedStandardTitle)).trim();
+      if (!reqId || !title) continue;
+      const location = htmlToText(str(r?.jobLocationShort)).replace(/\s+/g, " ").trim();
+      const url = `https://${host}/job/${encodeURIComponent(title)}/${encodeURIComponent(reqId)}-en_GB`;
+      const id = `successfactors:${slug}:${reqId}`;
+      if (!byId.has(id)) {
+        byId.set(id, {
+          id, ats: "successfactors", boardSlug: slug, company, title, location,
+          remote: detectRemote(location, title),
+          description: "", descriptionComplete: false,
+          url, applyUrl: url,
+          postedAt: toIso(str(r?.unifiedStandardStart)),
+        });
+      }
+    }
+    if (byId.size >= total || byId.size === before) break;
+    if (page === MAX_PAGES - 1) truncated = true;
+  }
+  const out = [...byId.values()];
+  return truncated ? markTruncated(out) : out;
+}
+
 export async function fetchBoard(slug: string, opts?: { searchQueries?: string[] }): Promise<NormalizedJob[]> {
   const { host, queryPath } = parseSuccessFactorsSlug(slug);
   const company = titleCase(host.split(".")[0]);
@@ -121,6 +166,7 @@ export async function fetchBoard(slug: string, opts?: { searchQueries?: string[]
 
   const byId = new Map<string, NormalizedJob>();
   let truncated = false;
+  let explicitNoResults = false;
   for (const initialUrl of urls) {
     const url = new URL(initialUrl);
     const seen = new Set<string>();
@@ -136,6 +182,7 @@ export async function fetchBoard(slug: string, opts?: { searchQueries?: string[]
       const results = htmlToText(html);
       const next = nextStartRow(html, url, offset, results);
       const noResults = page === 1 && /\b(?:no (?:matching )?(?:jobs|results) (?:were )?found|0 results)\b/i.test(results);
+      if (noResults) explicitNoResults = true;
       if (before === seen.size && !noResults) {
         truncated = true;
         break;
@@ -148,6 +195,9 @@ export async function fetchBoard(slug: string, opts?: { searchQueries?: string[]
       offset = next;
       url.searchParams.set("startrow", String(offset));
     }
+  }
+  if (byId.size === 0 && !explicitNoResults) {
+    return fetchCsbBoard(host, slug, company);
   }
   const jobs = [...byId.values()];
   return truncated ? markTruncated(jobs) : jobs;

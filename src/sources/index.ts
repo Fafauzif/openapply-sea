@@ -28,6 +28,8 @@ import * as gem from "./gem.js";
 import * as dealls from "./dealls.js";
 import * as prosple from "./prosple.js";
 import * as oracle from "./oracle.js";
+import * as manatal from "./manatal.js";
+import * as customId from "./custom-id.js";
 
 export const BOARD_SOURCES: Partial<Record<Ats, (slug: string, opts?: { searchQueries?: string[] }) => Promise<NormalizedJob[]>>> = {
   greenhouse: greenhouse.fetchBoard, lever: lever.fetchBoard, ashby: ashby.fetchBoard,
@@ -38,6 +40,7 @@ export const BOARD_SOURCES: Partial<Record<Ats, (slug: string, opts?: { searchQu
   teamtailor: teamtailor.fetchBoard, rippling: rippling.fetchBoard,
   personio: personio.fetchBoard, gem: gem.fetchBoard,
   dealls: dealls.fetchBoard, prosple: prosple.fetchBoard, oracle: oracle.fetchBoard,
+  manatal: manatal.fetchBoard, custom_id: customId.fetchBoard,
 };
 
 export const SEA_FEED_SOURCES: Partial<Record<Ats, () => Promise<NormalizedJob[]>>> = {

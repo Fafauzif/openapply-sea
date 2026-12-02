@@ -1,25 +1,27 @@
 {
-  "_generated": "2026-12-01T19:32:51Z",
+  "_generated": "2026-12-02T16:00:00Z",
   "_region": "SEA",
   "_counts": {
     "ashby": 33,
     "breezyhr": 27,
+    "custom_id": 38,
     "dealls": 1,
     "gem": 1,
-    "greenhouse": 35,
+    "greenhouse": 36,
     "kalibrr": 124,
     "lever": 16,
+    "manatal": 2,
     "oracle": 12,
     "personio": 2,
     "prosple": 1,
-    "recruitee": 6,
+    "recruitee": 7,
     "rippling": 8,
-    "smartrecruiters": 31,
-    "successfactors": 7,
-    "teamtailor": 9,
-    "workable": 21,
+    "smartrecruiters": 35,
+    "successfactors": 13,
+    "teamtailor": 12,
+    "workable": 23,
     "workday": 122,
-    "total": 456
+    "total": 513
   },
   "ashby": [
     {
@@ -270,6 +272,164 @@
       "company": "YiYiEnglish"
     }
   ],
+  "custom_id": [
+    {
+      "slug": "asean-secretariat",
+      "company": "ASEAN Secretariat"
+    },
+    {
+      "slug": "bank-sinarmas",
+      "company": "Bank Sinarmas"
+    },
+    {
+      "slug": "bca",
+      "company": "BCA"
+    },
+    {
+      "slug": "binus-career"
+    },
+    {
+      "slug": "bisnis-id",
+      "company": "Bisnis Indonesia"
+    },
+    {
+      "slug": "citibank-id",
+      "company": "Citibank Indonesia"
+    },
+    {
+      "slug": "cpi-id",
+      "company": "Climate Policy Initiative Indonesia"
+    },
+    {
+      "slug": "csis-id",
+      "company": "CSIS Indonesia"
+    },
+    {
+      "slug": "djarum",
+      "company": "Djarum"
+    },
+    {
+      "slug": "ecc"
+    },
+    {
+      "slug": "emtek",
+      "company": "EMTEK"
+    },
+    {
+      "slug": "erajaya",
+      "company": "Erajaya"
+    },
+    {
+      "slug": "eria",
+      "company": "ERIA"
+    },
+    {
+      "slug": "forvis-mazars-id",
+      "company": "Forvis Mazars Indonesia",
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "goto",
+      "company": "GoTo Group",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "hanabank",
+      "company": "Bank KEB Hana Indonesia"
+    },
+    {
+      "slug": "harita-nickel",
+      "company": "Harita Nickel"
+    },
+    {
+      "slug": "indofood",
+      "company": "Indofood Sukses Makmur",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "its-career"
+    },
+    {
+      "slug": "kantar-id",
+      "company": "Kantar Indonesia",
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "kemenkeu-magang",
+      "company": "Kementerian Keuangan"
+    },
+    {
+      "slug": "konservasi-id",
+      "company": "Konservasi Indonesia"
+    },
+    {
+      "slug": "lokr-magang"
+    },
+    {
+      "slug": "magang-dpr",
+      "company": "Magang DPR RI"
+    },
+    {
+      "slug": "orangtua",
+      "company": "Orang Tua Group"
+    },
+    {
+      "slug": "pamapersada",
+      "company": "Pamapersada Nusantara"
+    },
+    {
+      "slug": "pertamina-patra",
+      "company": "Pertamina Patra Niaga"
+    },
+    {
+      "slug": "polytron",
+      "company": "Polytron"
+    },
+    {
+      "slug": "populix",
+      "company": "Populix",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "ruangguru",
+      "company": "Ruangguru",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "sea",
+      "company": "Sea (Shopee / SPX / Sea Labs)",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "seabank",
+      "company": "SeaBank Indonesia",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "stockbit",
+      "company": "Stockbit / Bibit",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "telkomsel",
+      "company": "Telkomsel"
+    },
+    {
+      "slug": "toyota-astra",
+      "company": "Toyota Astra Motor"
+    },
+    {
+      "slug": "ugm-career"
+    },
+    {
+      "slug": "undip-career"
+    },
+    {
+      "slug": "vidio",
+      "company": "Vidio",
+      "tier": "tier_2_sea_tech"
+    }
+  ],
   "dealls": [
     {
       "slug": "indonesia"
@@ -375,6 +535,10 @@
     {
       "slug": "nuitee",
       "company": "Nuitée"
+    },
+    {
+      "slug": "ogilvy",
+      "company": "Ogilvy"
     },
     {
       "slug": "okx",
@@ -1004,6 +1168,16 @@
       "company": "Welo Global"
     }
   ],
+  "manatal": [
+    {
+      "slug": "meratus",
+      "company": "Meratus Group"
+    },
+    {
+      "slug": "myrobinid",
+      "company": "MyRobin.ID"
+    }
+  ],
   "oracle": [
     {
       "slug": "ebfr.fa.us2.oraclecloud.com|CX_3001",
@@ -1088,6 +1262,10 @@
       "company": "Ozeol"
     },
     {
+      "slug": "preciouscomms",
+      "company": "PRecious Communications"
+    },
+    {
       "slug": "pur",
       "company": "PUR"
     },
@@ -1144,6 +1322,10 @@
       "company": "AccorHotel"
     },
     {
+      "slug": "AdiraFinance",
+      "company": "Adira Finance"
+    },
+    {
       "slug": "agriaku",
       "company": "Agriaku",
       "tier": "tier_2_sea_tech"
@@ -1153,9 +1335,17 @@
       "company": "A Job Thing"
     },
     {
+      "slug": "Alodokter",
+      "company": "Alodokter"
+    },
+    {
       "slug": "BoschGroup",
       "company": "Bosch Group",
       "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "bukuwarung",
+      "company": "BukuWarung"
     },
     {
       "slug": "CarousellGroup",
@@ -1202,6 +1392,10 @@
     {
       "slug": "MattelInc",
       "company": "Mattel"
+    },
+    {
+      "slug": "NielsenIQ",
+      "company": "NielsenIQ"
     },
     {
       "slug": "PremiumTechnology",
@@ -1272,6 +1466,14 @@
   ],
   "successfactors": [
     {
+      "slug": "career.petrosea.com|/search/?q=",
+      "company": "Petrosea"
+    },
+    {
+      "slug": "careers.chandra-asri.com|/search/?q=",
+      "company": "Chandra Asri Pacific"
+    },
+    {
       "slug": "careers.danamon.co.id",
       "company": "Danamon",
       "searchQueries": [
@@ -1294,6 +1496,18 @@
         "Jakarta"
       ],
       "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "careers.ioh.co.id|/search/?q=",
+      "company": "Indosat Ooredoo Hutchison"
+    },
+    {
+      "slug": "careers.trakindo.co.id|/search/?q=",
+      "company": "Trakindo Utama"
+    },
+    {
+      "slug": "careers.xlsmart.co.id|/search/?q=",
+      "company": "XLSMART"
     },
     {
       "slug": "jobs.adidas-group.com",
@@ -1326,12 +1540,28 @@
         "intern"
       ],
       "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "www.wingscareer.com|/search/?q=",
+      "company": "Wings Group"
     }
   ],
   "teamtailor": [
     {
       "slug": "bobobox",
       "company": "Bobobox"
+    },
+    {
+      "slug": "careers.99.co",
+      "company": "99 Group"
+    },
+    {
+      "slug": "careers.fuse.co.id",
+      "company": "Fuse"
+    },
+    {
+      "slug": "careers.mcsaatchi.com",
+      "company": "M+C Saatchi Group"
     },
     {
       "slug": "cartrackasiacareerpage",
@@ -1406,8 +1636,16 @@
       "company": "ELVTR"
     },
     {
+      "slug": "euromonitor",
+      "company": "Euromonitor International"
+    },
+    {
       "slug": "fuku",
       "company": "Fuku"
+    },
+    {
+      "slug": "fundingsocieties",
+      "company": "Modalku (Funding Societies)"
     },
     {
       "slug": "indico",

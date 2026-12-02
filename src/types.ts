@@ -4,7 +4,7 @@ export type Ats =
   | "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "workday"
   /** SEA & enterprise ATSes and search/discovery aggregators. */
   | "successfactors" | "eightfold" | "breezyhr" | "kalibrr" | "glints" | "icims" | "yello" | "avature" | "exa" | "jsearch"
-  | "teamtailor" | "rippling" | "personio" | "gem" | "dealls" | "prosple" | "oracle"
+  | "teamtailor" | "rippling" | "personio" | "gem" | "dealls" | "prosple" | "oracle" | "manatal" | "custom_id"
   /** Aggregated feeds: the apply URL usually points elsewhere. */
   | "remoteok" | "remotive" | "arbeitnow" | "hn" | "himalayas" | "jobicy" | "other";
 

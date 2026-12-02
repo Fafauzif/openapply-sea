@@ -6,8 +6,13 @@ import { xmlEntries, xmlFeed, xmlValue } from "./xml-feed.js";
 
 const RSS_CAP = 100;
 
+const CUSTOM_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
+
 function boardHost(slug: string): string {
-  if (slug === "career.teamtailor.com") return slug;
+  if (slug.includes(".")) {
+    if (!CUSTOM_HOST_RE.test(slug)) throw new Error("Invalid Teamtailor board slug");
+    return slug.toLowerCase();
+  }
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(slug)) throw new Error("Invalid Teamtailor board slug");
   return `${slug}.teamtailor.com`;
 }

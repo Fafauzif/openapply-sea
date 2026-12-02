@@ -23,6 +23,8 @@ import { gemPostingDetails } from "./sources/gem.js";
 import { deallsPostingDetails } from "./sources/dealls.js";
 import { prosplePostingDetails } from "./sources/prosple.js";
 import { oraclePostingDetails } from "./sources/oracle.js";
+import { manatalPostingDetails } from "./sources/manatal.js";
+import { customIdPostingDetails } from "./sources/custom-id.js";
 import type { PostingDetails } from "./sources/posting-page.js";
 import { escapedHtmlToText, htmlToText } from "./text.js";
 import type { Job } from "./types.js";
@@ -129,6 +131,10 @@ async function fetchPostingDetails(job: Job): Promise<PostingDetails | undefined
       return prosplePostingDetails(job.url);
     case "oracle":
       return oraclePostingDetails(slug, id);
+    case "manatal":
+      return manatalPostingDetails(job.url);
+    case "custom_id":
+      return customIdPostingDetails(job.url);
     default:
       return undefined;
   }

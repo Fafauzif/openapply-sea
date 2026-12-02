@@ -4,18 +4,26 @@ export class NotFoundError extends Error {}
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+type JsonOptions = {
+  timeoutMs?: number;
+  retries?: number;
+  headers?: Record<string, string>;
+  body?: unknown;
+  dispatch?: (request: () => Promise<Response>) => Promise<Response>;
+};
+
 /** Fetch with a timeout, retries with backoff on 429/5xx/network errors, and NotFoundError on 404. */
 async function fetchWithRetry(
   url: string,
-  opts: { timeoutMs?: number; retries?: number; headers?: Record<string, string>; body?: unknown } = {},
+  opts: JsonOptions = {},
   defaultAccept = "application/json",
 ): Promise<Response> {
-  const { timeoutMs = 20_000, retries = 2, headers = {}, body } = opts;
+  const { timeoutMs = 20_000, retries = 2, headers = {}, body, dispatch } = opts;
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     let wait = 500 * 2 ** attempt;
     try {
-      const res = await fetch(url, {
+      const request = () => fetch(url, {
         headers: {
           "User-Agent": USER_AGENT,
           Accept: defaultAccept,
@@ -25,6 +33,7 @@ async function fetchWithRetry(
         ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(timeoutMs),
       });
+      const res = await (dispatch ? dispatch(request) : request());
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
         if (res.status === 404) throw new NotFoundError(`404 ${url}`);
@@ -50,7 +59,7 @@ async function fetchWithRetry(
 /** GET (or POST when body is given) JSON with retries and NotFoundError on 404. */
 export async function getJson<T>(
   url: string,
-  opts: { timeoutMs?: number; retries?: number; headers?: Record<string, string>; body?: unknown } = {},
+  opts: JsonOptions = {},
 ): Promise<T> {
   const res = await fetchWithRetry(url, opts, "application/json");
   return (await res.json()) as T;
@@ -102,3 +111,6 @@ export async function pool<T>(items: T[], limit: number, fn: (item: T, i: number
 }
 
 export const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
+
+/** Trim a provider text field without coercing unexpected objects into strings. */
+export const nonempty = (value: unknown): string => typeof value === "string" ? value.trim() : "";

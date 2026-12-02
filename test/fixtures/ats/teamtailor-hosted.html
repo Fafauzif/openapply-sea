@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><title>Teamtailor application fixture</title></head><body>
+<form id="connect" data-controller="connect-form"><label for="community">Email address</label><input id="community" type="email"></form>
+<form id="job-application-form" data-controller="job-application-form" method="post">
+  <section id="details">
+    <h1>Application questions</h1>
+    <div data-job-application-form-target="question"><label for="referral">How did you hear about us?</label>
+      <input id="referral" role="combobox" aria-controls="referral-options" aria-expanded="false" required>
+      <div id="referral-options" role="listbox" hidden>
+        <button type="button" role="option">Company website</button>
+        <button type="button" role="option">University careers fair</button>
+        <button type="button" role="option">Employee referral</button>
+      </div>
+    </div>
+    <div data-job-application-form-target="question"><label for="consent">I agree to the candidate privacy notice</label><input id="consent" type="checkbox" required></div>
+    <div data-job-application-form-target="question" id="unknown" hidden><label for="license">Professional license number</label><input id="license" required></div>
+    <div data-job-application-form-target="question"><label for="resume">Resume</label><input id="resume" type="file" required></div>
+    <button type="button" data-job-application-form-target="next">Continue</button>
+  </section>
+  <section id="review" hidden><h2>Review application</h2><button type="submit" data-job-application-form-target="submit">Submit Application</button></section>
+</form>
+<script>
+  const form = document.querySelector('#job-application-form');
+  const input = document.querySelector('#referral');
+  const list = document.querySelector('#referral-options');
+  window.fixtureSubmitted = false;
+  const setOpen = open => { list.hidden = !open; input.setAttribute('aria-expanded', String(open)); };
+  input.addEventListener('click', () => setOpen(true));
+  input.addEventListener('input', () => setOpen(true));
+  input.addEventListener('keydown', event => { if (event.key === 'Escape') setOpen(false); });
+  list.addEventListener('click', event => { input.value = event.target.textContent.trim(); setOpen(false); });
+  document.querySelector('#unknown').hidden = new URL(location.href).searchParams.get('unknown') !== '1';
+  form.addEventListener('submit', event => { event.preventDefault(); window.fixtureSubmitted = true; });
+  form.querySelector('[data-job-application-form-target="next"]').addEventListener('click', () => {
+    document.querySelector('#details').hidden = true;
+    document.querySelector('#review').hidden = false;
+  });
+</script>
+</body></html>

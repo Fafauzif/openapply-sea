@@ -6,6 +6,7 @@ import type { NormalizedJob } from "../types.js";
 import { canSpend, recordSpend } from "../db.js";
 import { detectRemote, htmlToText, salaryFromDescription, salaryProps, toIso } from "../text.js";
 import { getJson, mapSafe, str } from "./http.js";
+import { structuredSalary } from "./salary.js";
 
 const ENDPOINT = "https://jsearch.p.rapidapi.com/search-v2";
 export const MAX_PER_RUN = 5;
@@ -71,16 +72,8 @@ export async function fetchFeed(opts?: { queries?: JSearchQuery[] }): Promise<No
 
       const location = joinLocationParts([str(j.job_city), str(j.job_state), str(j.job_country)]);
       const description = htmlToText(str(j.job_description));
-      const minSal = Number(j.job_min_salary ?? 0);
-      const maxSal = Number(j.job_max_salary ?? 0);
-      const hasSalary = (Number.isFinite(minSal) && minSal > 0) || (Number.isFinite(maxSal) && maxSal > 0);
-      const salary = hasSalary
-        ? {
-            ...(Number.isFinite(minSal) && minSal > 0 ? { salaryMin: minSal } : {}),
-            ...(Number.isFinite(maxSal) && maxSal > 0 ? { salaryMax: maxSal } : {}),
-            ...(j.job_salary_currency ? { salaryCurrency: str(j.job_salary_currency) } : {}),
-          }
-        : salaryProps(salaryFromDescription(description));
+      const salary = structuredSalary(j.job_min_salary, j.job_max_salary, j.job_salary_currency, j.job_salary_period)
+        ?? salaryProps(salaryFromDescription(description));
 
       return {
         id: `jsearch:jsearch:${str(j.job_id)}`,

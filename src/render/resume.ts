@@ -32,7 +32,21 @@ function row(left: string, right?: string, cls = "when"): string {
   return `<div class="row"><span>${left}</span>${right ? `<span class="${cls}">${esc(right)}</span>` : ""}</div>`;
 }
 
+const HEADINGS = {
+  en: { experience: "Experience", projects: "Projects", education: "Education", skills: "Skills" },
+  id: { experience: "Pengalaman", projects: "Proyek", education: "Pendidikan", skills: "Keahlian" },
+};
+
+const ID_EXTRA_HEADINGS: Record<string, string> = {
+  awards: "Penghargaan",
+  honors: "Penghargaan",
+  certifications: "Sertifikasi",
+  "awards & certifications": "Penghargaan & Sertifikasi",
+  "honors & awards": "Penghargaan",
+};
+
 export function resumeHtml(r: Resume, lang: "en" | "id" = "en"): string {
+  const headings = HEADINGS[lang];
   const c = r.contact;
   const contact = [
     c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`,
@@ -45,31 +59,33 @@ export function resumeHtml(r: Resume, lang: "en" | "id" = "en"): string {
   if (r.summary) body.push(`<p class="summary">${esc(r.summary)}</p>`);
 
   if (r.experience.length) {
-    body.push(`<section><h2>Experience</h2>${r.experience.map(e => `<div class="entry">
+    body.push(`<section><h2>${headings.experience}</h2>${r.experience.map(e => `<div class="entry">
       ${row(`<b>${esc(e.company)}</b>`, e.location, "where")}
       ${row(`<span class="sub"><i>${esc(e.title)}</i></span>`, dates(e.start, e.end))}
       ${list(e.bullets)}</div>`).join("")}</section>`);
   }
   if (r.projects?.length) {
-    body.push(`<section><h2>Projects</h2>${r.projects.map(p => `<div class="entry">
+    body.push(`<section><h2>${headings.projects}</h2>${r.projects.map(p => `<div class="entry">
       ${row(`<b>${esc(p.name)}</b>${p.description ? ` <span class="sub">${esc(p.description)}</span>` : ""}`,
         p.link?.replace(/^https?:\/\/(www\.)?/, ""), "where")}
       ${list(p.bullets)}</div>`).join("")}</section>`);
   }
   if (r.education.length) {
-    body.push(`<section><h2>Education</h2>${r.education.map(e => `<div class="entry">
+    body.push(`<section><h2>${headings.education}</h2>${r.education.map(e => `<div class="entry">
       ${row(`<b>${esc(e.school)}</b>${e.degree ? `<span class="sub">, ${esc(e.degree)}</span>` : ""}`, dates(e.start, e.end))}
       ${list(e.details ?? [])}</div>`).join("")}</section>`);
   }
   if (r.skills?.length) {
     const lines = r.skills.some(s => /^[^:]{1,30}:/.test(s)) ? r.skills : [r.skills.join(", ")];
-    body.push(`<section class="skills"><h2>Skills</h2>${lines.map(l => `<p>${esc(l)}</p>`).join("")}</section>`);
+    body.push(`<section class="skills"><h2>${headings.skills}</h2>${lines.map(l => `<p>${esc(l)}</p>`).join("")}</section>`);
   }
   for (const x of r.extras ?? []) {
-    body.push(`<section><h2>${esc(x.heading)}</h2>${list(x.items)}</section>`);
+    const key = x.heading.trim().toLowerCase().replace(/ and /g, " & ");
+    const heading = lang === "id" ? ID_EXTRA_HEADINGS[key] ?? x.heading : x.heading;
+    body.push(`<section><h2>${esc(heading)}</h2>${list(x.items)}</section>`);
   }
 
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(r.name)} Resume</title><style>${CSS}</style></head>
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(r.name)} ${lang === "id" ? "Daftar Riwayat Hidup" : "Resume"}</title><style>${CSS}</style></head>
 <body><header><h1>${esc(r.name)}</h1>${r.headline ? `<p class="headline">${esc(r.headline)}</p>` : ""}<p class="contact">${contact}</p></header>
 ${body.join("\n")}</body></html>`;
 }

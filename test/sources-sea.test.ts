@@ -1,6 +1,6 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -265,16 +265,17 @@ test("glints: maps jobsInPage on 200 and throws cleanly on 403 so sync preserves
   assert.equal(db.getJob("glints:glints:g-uuid-1")?.open, true, "403 must preserve prior Glints DB rows");
 });
 
-test("data/boards.json includes Deloitte, EY, KPMG SG, Nestlé, Indosat, L'Oréal, McKinsey, Kraft Heinz, and Kredivo", () => {
+test("the verified SEA registry loads every supported route and matches its per-provider counts", () => {
   const boards = loadBoards();
-  const has = (ats: string, slugPart: string) => boards.some(b => b.ats === ats && b.slug.includes(slugPart));
-  assert.ok(has("successfactors", "jobs.sea.deloitte.com"));
-  assert.ok(has("successfactors", "careers.ey.com"));
-  assert.ok(has("successfactors", "careers.kpmg.com.sg"));
-  assert.ok(has("successfactors", "jobdetails.nestle.com"));
-  assert.ok(has("successfactors", "careers.ioh.co.id"));
-  assert.ok(has("avature", "careers.loreal.com"));
-  assert.ok(has("avature", "mckinsey.com"));
-  assert.ok(has("eightfold", "jobs.kraftheinz.com"));
-  assert.ok(has("breezyhr", "kredivo-group"));
+  const { _counts } = JSON.parse(readFileSync(new URL("../data/boards.json", import.meta.url), "utf8"));
+  const actual: Record<string, number> = { total: boards.length };
+  const keys = new Set<string>();
+  for (const board of boards) {
+    const key = `${board.ats}:${board.slug.toLowerCase()}`;
+    assert.ok(BOARD_SOURCES[board.ats] && !keys.has(key), key);
+    keys.add(key);
+    actual[board.ats] = (actual[board.ats] ?? 0) + 1;
+  }
+  assert.ok(boards.length >= 350);
+  assert.deepEqual(actual, _counts);
 });

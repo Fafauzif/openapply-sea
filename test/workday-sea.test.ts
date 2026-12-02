@@ -1,6 +1,6 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -108,25 +108,17 @@ test("workday.fetchBoard with searchQueries sends searchText sequentially, dedup
   assert.equal(isTruncated(truncJobs), true);
 });
 
-test("loadBoards loads seeded SEA registry with searchQueries, tier, and curated company names", () => {
-  const boards = loadBoards();
-  const accenture = boards.find(b => b.ats === "workday" && b.slug === "accenture.wd103/AccentureCareers");
-  assert.ok(accenture, "Accenture Workday board should be seeded");
-  assert.equal(accenture.company, "Accenture");
-  assert.deepEqual(accenture.searchQueries, ["intern", "magang"]);
-  assert.equal(accenture.tier, "tier_1_consulting");
-
-  const grab = boards.find(b => b.ats === "smartrecruiters" && b.slug === "Grab");
-  assert.ok(grab, "Grab SmartRecruiters board should be seeded");
-  assert.equal(grab.company, "Grab");
-
-  const gotoBoard = boards.find(b => b.ats === "lever" && b.slug === "GoToGroup");
-  assert.ok(gotoBoard, "GoTo Lever board should be seeded");
-  assert.equal(gotoBoard.company, "GoTo");
-
-  const xendit = boards.find(b => b.ats === "greenhouse" && b.slug === "xendit");
-  assert.ok(xendit, "Xendit Greenhouse board should be seeded");
-  assert.equal(xendit.company, "Xendit");
+test("loadBoards preserves all authored Workday query and tier settings in the verified registry", () => {
+  const { workday } = JSON.parse(readFileSync(new URL("../data/boards.json", import.meta.url), "utf8"));
+  const bySlug = new Map(loadBoards().filter(board => board.ats === "workday").map(board => [board.slug, board]));
+  assert.ok(workday.some((row: { searchQueries?: string[]; tier?: string }) => row.searchQueries?.length && row.tier));
+  for (const row of workday) {
+    const board = bySlug.get(row.slug);
+    assert.ok(board, row.slug);
+    assert.equal(board.company, row.company);
+    assert.deepEqual(board.searchQueries, row.searchQueries);
+    assert.equal(board.tier, row.tier);
+  }
 });
 
 test("sync skips US FEED_SOURCES by default even when feeds: true, unless includeGlobalFeeds or OPENAPPLY_INCLUDE_US_FEEDS=1", async () => {

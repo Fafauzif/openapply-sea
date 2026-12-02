@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { packPath } from "./paths.js";
 import { loadProfile } from "./profile.js";
@@ -6,6 +7,18 @@ import type { Job, Profile } from "./types.js";
 
 /** Which of the user's own base resumes a job is drafted with, and why. */
 export interface ResumePick { track: string; pdf: string; reason: string }
+
+export function configuredResume(profile: Profile | undefined, track: string): ResumePick | undefined {
+  const tracks = profile?.resumes;
+  if (!tracks || !Object.hasOwn(tracks, track)) return undefined;
+  const pdf = tracks[track]?.pdf;
+  return typeof pdf === "string" && /\.pdf$/i.test(pdf) ? { track, pdf, reason: "user-selected resume track" } : undefined;
+}
+
+export function resumeFileAvailable(pdf: string): boolean {
+  try { return !!statSync(pdf, { throwIfNoEntry: false })?.isFile(); }
+  catch { return false; }
+}
 
 /** Where a keyword hit counts most: a title names the role, a company name its world, a description only mentions. */
 const FIELDS = ["title", "company", "description"] as const;

@@ -21,13 +21,23 @@ import * as arbeitnow from "./arbeitnow.js";
 import * as hn from "./hn.js";
 import * as himalayas from "./himalayas.js";
 import * as jobicy from "./jobicy.js";
+import * as teamtailor from "./teamtailor.js";
+import * as rippling from "./rippling.js";
+import * as personio from "./personio.js";
+import * as gem from "./gem.js";
+import * as dealls from "./dealls.js";
+import * as prosple from "./prosple.js";
+import * as oracle from "./oracle.js";
 
 export const BOARD_SOURCES: Partial<Record<Ats, (slug: string, opts?: { searchQueries?: string[] }) => Promise<NormalizedJob[]>>> = {
   greenhouse: greenhouse.fetchBoard, lever: lever.fetchBoard, ashby: ashby.fetchBoard,
   workable: workable.fetchBoard, smartrecruiters: smartrecruiters.fetchBoard, recruitee: recruitee.fetchBoard,
   workday: workday.fetchBoard,
   successfactors: successfactors.fetchBoard, avature: avature.fetchBoard,
-  eightfold: eightfold.fetchBoard, breezyhr: breezyhr.fetchBoard,
+  eightfold: eightfold.fetchBoard, breezyhr: breezyhr.fetchBoard, kalibrr: kalibrr.fetchBoard,
+  teamtailor: teamtailor.fetchBoard, rippling: rippling.fetchBoard,
+  personio: personio.fetchBoard, gem: gem.fetchBoard,
+  dealls: dealls.fetchBoard, prosple: prosple.fetchBoard, oracle: oracle.fetchBoard,
 };
 
 export const SEA_FEED_SOURCES: Partial<Record<Ats, () => Promise<NormalizedJob[]>>> = {

@@ -4,7 +4,10 @@
  */
 import type { NormalizedJob } from "../types.js";
 import { decodeEntities, detectRemote, htmlToText, titleCase, toIso } from "../text.js";
-import { fetchText, str } from "./http.js";
+import { fetchText, markTruncated } from "./http.js";
+import { classBodies, itempropDescription, parsePostingPage, type PostingDetails } from "./posting-page.js";
+
+const MAX_PAGES = 20;
 
 export function parseSuccessFactorsSlug(slug: string): { host: string; queryPath?: string } {
   const idx = slug.indexOf("|");
@@ -19,6 +22,19 @@ function extractReqId(href: string): string {
   return clean.split("/").filter(Boolean).pop() || clean;
 }
 
+/** Current search tiles publish location and city fields keyed by requisition ID. */
+function tileLocations(html: string): Map<string, string> {
+  const cities = new Map<string, string>();
+  const locations = new Map<string, string>();
+  const values = /<div\b[^>]*\sid\s*=\s*(["'])job-(\d+)-(?:desktop|tablet|mobile)-section-(location|city)-value\1[^>]*>([\s\S]*?)<\/div\s*>/gi;
+  for (const [, , id, field, body] of html.matchAll(values)) {
+    const location = htmlToText(body).replace(/\s+/g, " ").trim();
+    const entries = field.toLowerCase() === "city" ? cities : locations;
+    if (location && !entries.has(id)) entries.set(id, location);
+  }
+  return new Map([...cities, ...locations]);
+}
+
 function parseSearchHtml(html: string, host: string, boardSlug: string, company: string): NormalizedJob[] {
   const out: NormalizedJob[] = [];
   const seen = new Set<string>();
@@ -27,14 +43,15 @@ function parseSearchHtml(html: string, host: string, boardSlug: string, company:
   // Match either table rows / tiles or standalone jobTitle-link anchors
   const rowRe = /<(tr|li)\b[^>]*>[\s\S]*?<\/\1>/gi;
   const rows = html.match(rowRe) ?? [];
-  const candidates = rows.length ? rows : [html];
+  const candidates = [...rows, html];
+  const tiles = tileLocations(html);
 
   const anchorRe = /<a\b([^>]*href=["']([^"']*\/job\/[^"']+)["'][^>]*)>([\s\S]*?)<\/a>/gi;
   for (const block of candidates) {
     const locMatch = /class=["'][^"']*jobLocation[^"']*["'][^>]*>([\s\S]*?)<\//i.exec(block);
     const dateMatch = /class=["'][^"']*jobDate[^"']*["'][^>]*>([\s\S]*?)<\//i.exec(block);
-    const blockLoc = locMatch ? decodeEntities(htmlToText(locMatch[1])).trim() : "";
-    const blockDate = dateMatch ? toIso(decodeEntities(htmlToText(dateMatch[1])).trim()) : undefined;
+    const blockLoc = locMatch && block !== html ? decodeEntities(htmlToText(locMatch[1])).trim() : "";
+    const blockDate = dateMatch && block !== html ? toIso(decodeEntities(htmlToText(dateMatch[1])).trim()) : undefined;
 
     for (const m of block.matchAll(anchorRe)) {
       const attrs = m[1];
@@ -45,17 +62,22 @@ function parseSearchHtml(html: string, host: string, boardSlug: string, company:
       if (/class=["'][^"']*jobTitle-link/i.test(attrs) || !/class=["']/i.test(attrs) || rows.length === 0) {
         const reqId = extractReqId(href);
         if (seen.has(reqId)) continue;
-        seen.add(reqId);
         let url: string;
-        try { url = new URL(href, base).toString(); } catch { continue; }
+        try {
+          const target = new URL(href, base);
+          if (target.origin !== base) continue;
+          url = target.href;
+        } catch { continue; }
+        const location = blockLoc || tiles.get(reqId) || "";
+        seen.add(reqId);
         out.push({
           id: `successfactors:${boardSlug}:${reqId}`,
           ats: "successfactors",
           boardSlug,
           company,
           title,
-          location: blockLoc,
-          remote: detectRemote(blockLoc, title),
+          location,
+          remote: detectRemote(location, title),
           description: "",
           descriptionComplete: false,
           url,
@@ -68,6 +90,27 @@ function parseSearchHtml(html: string, host: string, boardSlug: string, company:
   return out;
 }
 
+function nextStartRow(html: string, url: URL, current: number, results: string): number | undefined {
+  let next = Infinity;
+  const pathname = url.pathname.replace(/\/$/, "");
+  const query = url.searchParams.get("q");
+  for (const link of html.matchAll(/<a\b[^>]*\shref\s*=\s*["']([^"']+)["']/gi)) {
+    let target: URL;
+    try { target = new URL(decodeEntities(link[1]), url); } catch { continue; }
+    if (target.origin !== url.origin || target.pathname.replace(/\/$/, "") !== pathname) continue;
+    if (target.searchParams.has("q") && target.searchParams.get("q") !== query) continue;
+    const offset = Number(target.searchParams.get("startrow"));
+    if (Number.isSafeInteger(offset) && offset > current) next = Math.min(next, offset);
+  }
+  const range = /\bresults?\s+\d[\d,]*\s*[-–—]\s*(\d[\d,]*)\s+of\s+(\d[\d,]*)\b/i.exec(results);
+  if (range) {
+    const end = Number(range[1].replace(/,/g, ""));
+    const total = Number(range[2].replace(/,/g, ""));
+    if (Number.isSafeInteger(end) && end > current && end < total) next = Math.min(end, next);
+  }
+  return Number.isFinite(next) ? next : undefined;
+}
+
 export async function fetchBoard(slug: string, opts?: { searchQueries?: string[] }): Promise<NormalizedJob[]> {
   const { host, queryPath } = parseSuccessFactorsSlug(slug);
   const company = titleCase(host.split(".")[0]);
@@ -77,38 +120,45 @@ export async function fetchBoard(slug: string, opts?: { searchQueries?: string[]
         .map(q => `https://${host}/search/?q=${encodeURIComponent(q)}`);
 
   const byId = new Map<string, NormalizedJob>();
-  for (const url of urls) {
-    const html = await fetchText(url);
-    for (const job of parseSearchHtml(html, host, slug, company)) {
-      if (!byId.has(job.id)) byId.set(job.id, job);
+  let truncated = false;
+  for (const initialUrl of urls) {
+    const url = new URL(initialUrl);
+    const seen = new Set<string>();
+    let offset = Number(url.searchParams.get("startrow")) || 0;
+    if (offset > 0) truncated = true;
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const html = await fetchText(url.href);
+      const before = seen.size;
+      for (const job of parseSearchHtml(html, url.host, slug, company)) {
+        seen.add(job.id);
+        if (!byId.has(job.id)) byId.set(job.id, job);
+      }
+      const results = htmlToText(html);
+      const next = nextStartRow(html, url, offset, results);
+      const noResults = page === 1 && /\b(?:no (?:matching )?(?:jobs|results) (?:were )?found|0 results)\b/i.test(results);
+      if (before === seen.size && !noResults) {
+        truncated = true;
+        break;
+      }
+      if (next === undefined) break;
+      if (page === MAX_PAGES) {
+        truncated = true;
+        break;
+      }
+      offset = next;
+      url.searchParams.set("startrow", String(offset));
     }
   }
-  return [...byId.values()];
+  const jobs = [...byId.values()];
+  return truncated ? markTruncated(jobs) : jobs;
 }
 
 /** Hydrate full description and JSON-LD validThrough from a SuccessFactors detail page. */
-export async function successfactorsPostingText(url: string): Promise<string | undefined> {
+export async function successfactorsPostingDetails(url: string): Promise<PostingDetails | undefined> {
   const html = await fetchText(url);
-  let desc = "";
-  let validThrough = "";
-
-  for (const m of html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    try {
-      const ld = JSON.parse(m[1].trim());
-      const items = Array.isArray(ld) ? ld : [ld];
-      for (const item of items) {
-        if (item?.["@type"] === "JobPosting" || item?.description) {
-          if (item.description && !desc) desc = htmlToText(str(item.description));
-          if (item.validThrough && !validThrough) validThrough = str(item.validThrough);
-        }
-      }
-    } catch { /* ignore malformed JSON-LD */ }
-  }
-
-  if (!desc) {
-    const bodyMatch = /class=["'][^"']*jobdescription[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|span|section)>/i.exec(html);
-    if (bodyMatch) desc = htmlToText(bodyMatch[1]);
-  }
-  if (!desc) return undefined;
-  return validThrough ? `${desc}\n\nPosting valid through: ${validThrough}` : desc;
+  const detail = parsePostingPage(html, () =>
+    itempropDescription(html) || classBodies(html, "jobdescription").next().value || "");
+  if (!detail?.validThrough) return detail;
+  const date = detail.validThrough.replace(/T00:00:00\.000Z$/, "");
+  return { ...detail, description: `${detail.description}\n\nPosting valid through: ${date}` };
 }

@@ -1,6 +1,6 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coverLetterTex, texEsc } from "../src/render/cover-tex.js";
@@ -11,6 +11,13 @@ import type { Job, Profile } from "../src/types.js";
 const profile = { firstName: "Jane", lastName: "Doe", email: "jane_doe@example.com", phone: "(212) 555-0142", location: "New York, NY",
   linkedin: "linkedin.com/in/jane-doe", website: "https://janedoe.dev/" } as Profile;
 const job = { company: "Globex" } as Job;
+const liveTex = { skip: !texEngine() && "no TeX engine on this machine", timeout: 7 * 60_000 };
+
+function tempLetter(t: TestContext): string {
+  const folder = mkdtempSync(join(tmpdir(), "oa-tex-"));
+  t.after(() => rmSync(folder, { force: true, recursive: true }));
+  return join(folder, "letter.pdf");
+}
 
 test("texEsc escapes every LaTeX special character", () => {
   assert.equal(texEsc("50% & $300K #1 a_b ~x {y} 2^3 C:\\dir"),
@@ -30,6 +37,7 @@ test("coverLetterTex fills the resume preamble with the header, date, paragraphs
   assert.ok(tex.includes("Sincerely,\\newline\nJane Doe\n"), "closing goes above the name");
   assert.match(tex, new RegExp(new Date().getFullYear().toString()));
   assert.ok(!tex.includes("<<"), "every slot filled");
+  assert.ok(!tex.includes("\r"), "output keeps LF on a Windows checkout");
   assert.match(tex, /\\end\{document\}\s*$/);
 });
 
@@ -59,8 +67,8 @@ test("symbols Latin Modern has go to LaTeX, and decomposed accents are composed 
   assert.ok(tex.includes("Revenue to \u20ac2M\u2122 \u2020 \u2192 3\u2030 \u22122 at Caf\u00e9"), tex);
 });
 
-test("a glyph Latin Modern lacks refuses the build, naming it", { skip: !texEngine() && "no TeX engine on this machine" }, async () => {
-  const out = join(mkdtempSync(join(tmpdir(), "oa-tex-")), "letter.pdf");
+test("a glyph Latin Modern lacks refuses the build, naming it", liveTex, async t => {
+  const out = tempLetter(t);
   await assert.rejects(texToPdf(coverLetterTex("Shipped \u2713 and \u{1F600} and \u4e2d", profile), out), /no glyph for .*U\+2713.*U\+1F600.*U\+4E2D/u);
   await texToPdf(coverLetterTex("Revenue to \u20ac2M\u2122 \u2020 \u2192 3\u2030 \u22122 at Cafe\u0301\n\nJane Doe", profile), out);
 });
@@ -120,8 +128,8 @@ test("inputs are NFC-composed before escaping, so a singleton like U+1FEF never 
   assert.ok(tex.includes("Café \\textasciigrave{}"), tex);
 });
 
-test("a live build keeps [x], * item, wow!\"Next\" and the link target exactly", { skip: !texEngine() && "no TeX engine on this machine" }, async () => {
-  const out = join(mkdtempSync(join(tmpdir(), "oa-tex-")), "letter.pdf");
+test("a live build keeps [x], * item, wow!\"Next\" and the link target exactly", liveTex, async t => {
+  const out = tempLetter(t);
   const p = { ...profile, linkedin: undefined, website: "https://e.com/p?a=1&b=2#f" } as Profile;
   await texToPdf(coverLetterTex('Dear Globex,\n\nChecklist:\n[x] shipped\n* item\n\nwow!"Next" and why?"Not"\n\nJane Doe', p), out);
   const { getDocumentProxy, extractText } = await import("unpdf");
@@ -137,22 +145,49 @@ test("a live build keeps [x], * item, wow!\"Next\" and the link target exactly",
   assert.ok(links2.includes("https://e.com/#/p%23s"), links2.join(" "));
 });
 
-test("texToPdf refuses a document whose glyphs the font lacks, naming them", { skip: !texEngine() && "no TeX engine on this machine" }, async () => {
-  const out = join(mkdtempSync(join(tmpdir(), "oa-tex-")), "letter.pdf");
+test("texToPdf refuses a document whose glyphs the font lacks, naming them", liveTex, async t => {
+  const out = tempLetter(t);
   await assert.rejects(texToPdf("\\documentclass{article}\\begin{document}ok \u2713\\end{document}", out), /U\+2713/);
 });
 
-test("texToPdf builds a one-page Latin Modern letter when a TeX engine is installed", { skip: !texEngine() && "no TeX engine on this machine" }, async () => {
-  const out = join(mkdtempSync(join(tmpdir(), "oa-tex-")), "letter.pdf");
+test("texToPdf builds a one-page Latin Modern letter when a TeX engine is installed", liveTex, async t => {
+  const out = tempLetter(t);
   const { pages } = await texToPdf(coverLetterTex("Dear Globex,\n\nShort and true: 40% & $300K.\n\nJane Doe", profile), out);
   assert.equal(pages, 1);
   await assert.rejects(texToPdf("\\documentclass{article}\\begin{document}\\nosuchmacro\\end{document}", out), /failed/);
 });
 
 test("texToPdf refuses cleanly when OPENAPPLY_TEX=off", async () => {
+  const override = process.env.OPENAPPLY_TEX;
   process.env.OPENAPPLY_TEX = "off";
   try {
     assert.equal(texEngine(), undefined);
     await assert.rejects(texToPdf("x", join(tmpdir(), "never.pdf")), /no TeX engine/);
-  } finally { delete process.env.OPENAPPLY_TEX; }
+  } finally {
+    if (override === undefined) delete process.env.OPENAPPLY_TEX;
+    else process.env.OPENAPPLY_TEX = override;
+  }
+});
+
+
+test("texEngine resolves the Windows executable on PATH", () => {
+  const dir = mkdtempSync(join(tmpdir(), "oa-tex-win-"));
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const originalPath = process.env.PATH;
+  const override = process.env.OPENAPPLY_TEX;
+  try {
+    const engine = join(dir, "tectonic.exe");
+    writeFileSync(engine, "");
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    delete process.env.OPENAPPLY_TEX;
+    process.env.PATH = dir;
+    assert.equal(texEngine(), engine);
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+    if (override === undefined) delete process.env.OPENAPPLY_TEX;
+    else process.env.OPENAPPLY_TEX = override;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

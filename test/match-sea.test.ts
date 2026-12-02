@@ -245,7 +245,7 @@ test("Regression: listMatches surfaces Indonesian magang and Tier-1 adjacent rol
   }
 });
 
-test("excludeOverseasOnsite hard-excludes non-remote overseas roles while keeping domestic and remote roles", () => {
+test("excludeOverseasOnsite requires Indonesia or an explicitly eligible remote scope", () => {
   const gradOnlyProfile: Profile = {
     ...seaProfile,
     targets: {
@@ -256,11 +256,87 @@ test("excludeOverseasOnsite hard-excludes non-remote overseas roles while keepin
   };
   const sgOnsite = scoreJob(makeJob("eo1", "Communications Intern", { company: "Temasek", location: "Singapore", remote: false }), gradOnlyProfile, undefined);
   const myOnsite = scoreJob(makeJob("eo2", "Strategy Intern", { location: "Kuala Lumpur, Malaysia", remote: false }), gradOnlyProfile, undefined);
-  const sgRemote = scoreJob(makeJob("eo3", "Strategy Intern", { location: "Singapore", remote: true }), gradOnlyProfile, undefined);
+  const seaRemote = scoreJob(makeJob("eo3", "Strategy Intern", { location: "Remote - Southeast Asia", remote: true }), gradOnlyProfile, undefined);
   const jktOnsite = scoreJob(makeJob("eo4", "Strategy Intern", { location: "Jakarta, Indonesia", remote: false }), gradOnlyProfile, undefined);
 
   assert.equal(sgOnsite.score, 0, "Singapore on-site must be excluded when excludeOverseasOnsite is true");
   assert.equal(myOnsite.score, 0, "Malaysia on-site must be excluded when excludeOverseasOnsite is true");
-  assert.ok(sgRemote.score > 40, `Remote role should stay eligible, got ${sgRemote.score}`);
+  assert.ok(seaRemote.score > 40, `Explicitly eligible remote role should stay eligible, got ${seaRemote.score}`);
   assert.ok(jktOnsite.score > 40, `Jakarta on-site should stay eligible, got ${jktOnsite.score}`);
+});
+
+test("Indonesia-only targets exclude locked remote and overseas hybrid roles", () => {
+  const profile = {
+    ...seaProfile,
+    targets: { ...seaProfile.targets, locations: ["Jakarta", "Indonesia", "Remote", "Singapore"], excludeOverseasOnsite: true },
+  };
+  const title = "Strategy Intern";
+  for (const location of ["Remote - US", "Remote (U.S.)", "North America", "Remote - EU", "Remote - UK", "Remote - Malaysia",
+    "Remote - Singapore", "Remote - South Asia", "Worldwide (US only)", "Remote - APAC (Singapore only)", "Remote APAC (excluding Indonesia)", "Remote APAC (kecuali Indonesia)"]) {
+    const result = scoreJob(makeJob(`locked-${location}`, title, { location, remote: true }), profile, undefined);
+    assert.equal(result.score, 0, `${location}: ${result.reasons.join("; ")}`);
+  }
+  for (const location of ["Remote - Indonesia", "Remote - Southeast Asia", "Remote (Asia-Pacific)", "Remote - Worldwide", "Remote - APAC only", "Remote (Indonesia or Singapore only)"]) {
+    const result = scoreJob(makeJob(`open-${location}`, title, { location, remote: true }), profile, undefined);
+    assert.ok(result.score > 40, `${location}: ${result.reasons.join("; ")}`);
+  }
+  for (const description of [
+    "Candidates must be based in the United States.",
+    "Work remotely from anywhere within Europe.",
+    "US work authorization is required.",
+  ]) {
+    const descriptionLock = makeJob(description, title, { remote: true, location: "Remote", description });
+    assert.equal(scoreJob(descriptionLock, profile, undefined).score, 0, description);
+  }
+  for (const role of ["Strategy Intern (Remote - US)", "Strategy Intern (US Only)"]) {
+    const titleLock = makeJob(role, role, { location: "Remote", remote: true });
+    assert.equal(scoreJob(titleLock, profile, undefined).score, 0);
+  }
+  const worldwideExceptIndonesia = makeJob("desc-excludes", title, {
+    remote: true, location: "Worldwide", description: "We can hire anywhere except applicants in Indonesia."
+  });
+  assert.equal(scoreJob(worldwideExceptIndonesia, profile, undefined).score, 0);
+  const hybrid = makeJob("hybrid", title, { remote: false, location: "Singapore (Hybrid / remote 2 days)" });
+  assert.equal(scoreJob(hybrid, profile, undefined).score, 0);
+  const unknown = scoreJob(makeJob("unknown", title, { remote: true, location: "Remote" }), profile, undefined);
+  assert.equal(unknown.score, 0);
+  assert.match(unknown.reasons[0], /without confirmed Indonesia eligibility/);
+});
+
+test("candidate discovery finds Indonesian track words and scoring considers department and internship programs", () => {
+  saveProfile({ ...seaProfile, targets: { ...seaProfile.targets, locations: ["Jakarta", "Indonesia"] } });
+  const jobs = [
+    makeJob("fts-konsultan", "Konsultan Proyek", { description: "" }),
+    makeJob("fts-komunikasi", "Asisten Divisi Komunikasi", { description: "" }),
+    makeJob("fts-keberlanjutan", "Koordinator Proyek Keberlanjutan", { description: "" }),
+    makeJob("fts-riset", "Asisten Riset", { description: "" }),
+    makeJob("fts-pengembangan", "Analis Pengembangan Bisnis", { description: "" }),
+    makeJob("fts-pemasaran", "Asisten Pemasaran", { description: "" }),
+    makeJob("fts-strategi", "Asisten Strategi", { description: "" }),
+  ];
+  upsertJobs(jobs);
+  try {
+    const found = listMatches({ limit: 30, minScore: 1 }).map(m => m.job.id);
+    for (const j of jobs) assert.ok(found.includes(j.id), j.title);
+  } finally {
+    closeDb();
+  }
+  for (const program of ["MSIB", "Kampus Merdeka", "Studi Independen", "Co-op"]) {
+    const result = scoreJob(makeJob(`prog-${program}`, program, {
+      company: "Unilever", department: "Riset dan Strategi", description: ""
+    }), seaProfile, undefined);
+    assert.ok(result.reasons.includes("Seniority fits"), program);
+    assert.ok(result.reasons.includes("Adjacent business role at Tier-1 firm"), program);
+    assert.ok(result.reasons.some(r => r.includes("Consulting / Strategy")), program);
+  }
+});
+
+test("the USD annual floor compares monthly USD without guessing hourly or foreign currency equivalents", () => {
+  const profile = { ...seaProfile, targets: { ...seaProfile.targets, minSalary: 12_000 } };
+  const monthly = makeJob("monthly", "Strategy Intern", { salaryMax: 1100, salaryCurrency: "USD", salaryPeriod: "month" });
+  assert.ok(scoreJob(monthly, profile, undefined).reasons.includes("Pays up to $13k"));
+  for (const job of [
+    { ...monthly, salaryMax: 20, salaryPeriod: "hour" as const },
+    { ...monthly, salaryMax: 15_000, salaryCurrency: "IDR" },
+  ]) assert.ok(!scoreJob(job, profile, undefined).reasons.some(r => r.startsWith("Pays")));
 });

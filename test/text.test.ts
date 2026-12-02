@@ -15,6 +15,9 @@ test("htmlToText handles numeric entities, scripts and empties", () => {
 test("detectRemote", () => {
   assert.equal(detectRemote("Remote - US"), true);
   assert.equal(detectRemote("Anywhere"), true);
+  assert.equal(detectRemote("Home Based - APAC"), true);
+  assert.equal(detectRemote("Home-based: Indonesia"), true);
+  assert.equal(detectRemote("Home Based"), false);
   assert.equal(detectRemote("New York, NY"), false);
   assert.equal(detectRemote("New York, NY (Hybrid)"), false);
   assert.equal(detectRemote("Berlin", "This is a fully remote role."), true);

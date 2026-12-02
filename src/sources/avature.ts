@@ -7,6 +7,7 @@
 import type { NormalizedJob } from "../types.js";
 import { decodeEntities, detectRemote, htmlToText, titleCase } from "../text.js";
 import { fetchText, HttpError, markTruncated } from "./http.js";
+import { classBodies, itempropDescription, parsePostingPage, type PostingDetails } from "./posting-page.js";
 
 function extractId(href: string): string {
   const folder = /[?&]folderId=(\d+)/i.exec(href);
@@ -24,7 +25,7 @@ function parseAvatureHtml(html: string, baseUrl: string, boardSlug: string, comp
   const cards = html.match(cardRe) ?? [];
   const blocks = cards.length ? cards : [html];
 
-  const linkRe = /<a\b[^>]*href=["']([^"']*(?:\/jobs\/|JobDetail|folderId=)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const linkRe = /<a\b[^>]*href=["']([^"']*(?:\/jobs?\/|JobDetail|folderId=)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const block of blocks) {
     const locMatch = /class=["'][^"']*(?:subtitle|location|job-location)[^"']*["'][^>]*>([\s\S]*?)<\//i.exec(block);
     const blockLoc = locMatch ? decodeEntities(htmlToText(locMatch[1])).trim() : "";
@@ -57,7 +58,7 @@ function parseAvatureHtml(html: string, baseUrl: string, boardSlug: string, comp
 }
 
 const isEmptyShell = (html: string) =>
-  /__next|__NEXT_DATA__|id=["']root["']/i.test(html) && !/\/jobs\/|JobDetail|folderId=/i.test(html);
+  /__next|__NEXT_DATA__|id=["']root["']/i.test(html) && !/\/jobs?\/|JobDetail|folderId=/i.test(html);
 
 async function fetchWithPlaywright(url: string): Promise<string> {
   const { chromium } = await import("playwright");
@@ -65,7 +66,7 @@ async function fetchWithPlaywright(url: string): Promise<string> {
   try {
     const page = await browser.newPage();
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    await page.waitForSelector("a[href*='/jobs/'], a[href*='JobDetail']", { timeout: 10_000 }).catch(() => {});
+    await page.waitForSelector("a[href*='/jobs/'], a[href*='/job/'], a[href*='JobDetail']", { timeout: 10_000 }).catch(() => {});
     return await page.content();
   } finally {
     await browser.close();
@@ -102,4 +103,26 @@ export async function fetchBoard(slug: string): Promise<NormalizedJob[]> {
     return markTruncated([] as NormalizedJob[]);
   }
   return jobs;
+}
+
+function avatureDescription(html: string): string {
+  const direct = itempropDescription(html) || classBodies(html, "article__content--rich-text").next().value;
+  if (direct) return direct;
+  for (const [fieldClass, labelClass, valueClass] of [
+    ["article__content__view__field", "article__content__view__field__label", "article__content__view__field__value"],
+    ["fieldSet", "fieldSetLabel", "fieldSetValue"],
+  ]) {
+    for (const field of classBodies(html, fieldClass)) {
+      const label = htmlToText(classBodies(field, labelClass).next().value ?? "").replace(/:$/, "");
+      if (!/^(?:(?:job |position )?description(?:\s*(?:&|and)\s*requirements)?|deskripsi pekerjaan)$/i.test(label)) continue;
+      const value = classBodies(field, valueClass).next().value;
+      if (value) return value;
+    }
+  }
+  return "";
+}
+
+export async function avaturePostingDetails(url: string): Promise<PostingDetails | undefined> {
+  const html = await fetchText(url);
+  return parsePostingPage(html, () => avatureDescription(html));
 }

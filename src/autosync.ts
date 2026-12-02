@@ -80,7 +80,7 @@ export function startAutoSync(o: AutoSyncOptions = {}): AutoSyncHandle {
       const log = openSync(join(dir, `autosync-${startedAt.slice(0, 10)}.log`), "a");
       try {
         child = start(process.execPath, [join(pkgRoot, "dist", "cli.js"), "sync"], {
-          detached: true, stdio: ["ignore", log, log], env: process.env, cwd: pkgRoot,
+          detached: true, windowsHide: true, stdio: ["ignore", log, log], env: process.env, cwd: pkgRoot,
         });
       } finally { closeSync(log); } // the child holds its own copy of the fd
     } catch (e) { kvSetJson(LOCK_KEY, null); throw e; } // nothing started: don't hold the lock for 2 h

@@ -1,74 +1,2374 @@
 {
-  "_generated": "2026-12-01T00:00:00.000Z",
+  "_generated": "2026-12-01T19:32:51Z",
   "_region": "SEA",
   "_counts": {
-    "workday": 15,
-    "smartrecruiters": 5,
-    "lever": 1,
-    "greenhouse": 3,
-    "workable": 2,
-    "recruitee": 1,
-    "successfactors": 5,
-    "avature": 3,
-    "eightfold": 1,
-    "breezyhr": 1,
-    "total": 37
+    "ashby": 33,
+    "breezyhr": 27,
+    "dealls": 1,
+    "gem": 1,
+    "greenhouse": 35,
+    "kalibrr": 124,
+    "lever": 16,
+    "oracle": 12,
+    "personio": 2,
+    "prosple": 1,
+    "recruitee": 6,
+    "rippling": 8,
+    "smartrecruiters": 31,
+    "successfactors": 7,
+    "teamtailor": 9,
+    "workable": 21,
+    "workday": 122,
+    "total": 456
   },
-  "workday": [
-    { "slug": "accenture.wd103/AccentureCareers", "company": "Accenture", "searchQueries": ["intern", "magang"], "tier": "tier_1_consulting" },
-    { "slug": "pwc.wd3/Global_Campus_Careers", "company": "PwC / Strategy&", "searchQueries": ["intern", "magang"], "tier": "tier_1_consulting" },
-    { "slug": "mmc.wd1/MMC", "company": "Oliver Wyman (MMC)", "searchQueries": ["intern", "magang"], "tier": "tier_1_consulting" },
-    { "slug": "roberthalf.wd1/ProtivitiAPAC", "company": "Protiviti", "searchQueries": ["intern", "magang"], "tier": "tier_1_consulting" },
-    { "slug": "keppel.wd3/KeppelCareers", "company": "Keppel", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "unilever.wd3/Unilever_Early_Careers", "company": "Unilever", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "pg.wd5/1000", "company": "Procter & Gamble", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "coke.wd1/coca-cola-careers", "company": "The Coca-Cola Company", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "mdlz.wd3/External", "company": "Mondelēz International", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "shell.wd3/ShellCareers", "company": "Shell", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "bpinternational.wd3/bpCareers", "company": "bp", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "citi.wd5/2", "company": "Citi", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "dbs.wd3/DBS_Careers", "company": "DBS", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "ocbc.wd102/External", "company": "OCBC", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" },
-    { "slug": "uobgroup.wd3/UOBExternal", "company": "UOB", "searchQueries": ["intern", "magang"], "tier": "tier_1_mnc" }
-  ],
-  "smartrecruiters": [
-    { "slug": "Grab", "company": "Grab", "tier": "tier_2_sea_tech" },
-    { "slug": "RolandBerger", "company": "Roland Berger", "tier": "tier_1_consulting" },
-    { "slug": "Proforest", "company": "Proforest", "tier": "tier_1_consulting" },
-    { "slug": "NCS3", "company": "NCS", "tier": "tier_2_sea_tech" },
-    { "slug": "Hiip", "company": "Hiip Indonesia", "tier": "tier_2_sea_tech" }
-  ],
-  "lever": [
-    { "slug": "GoToGroup", "company": "GoTo", "tier": "tier_2_sea_tech" }
-  ],
-  "greenhouse": [
-    { "slug": "xendit", "company": "Xendit", "tier": "tier_2_sea_tech" },
-    { "slug": "adasiaholdings", "company": "AnyMind Group", "tier": "tier_2_sea_tech" },
-    { "slug": "realchemistry", "company": "Real Chemistry", "tier": "tier_1_mnc" }
-  ],
-  "workable": [
-    { "slug": "reapra-pte-ltd", "company": "Reapra", "tier": "tier_2_sea_tech" },
-    { "slug": "sunventure", "company": "Sun Venture", "tier": "tier_2_sea_tech" }
-  ],
-  "recruitee": [
-    { "slug": "preciouscomms", "company": "PRecious Communications", "tier": "tier_2_sea_tech" }
-  ],
-  "successfactors": [
-    { "slug": "jobs.sea.deloitte.com", "company": "Deloitte", "searchQueries": ["intern"], "tier": "tier_1_consulting" },
-    { "slug": "careers.ey.com", "company": "EY", "searchQueries": ["intern"], "tier": "tier_1_consulting" },
-    { "slug": "careers.kpmg.com.sg", "company": "KPMG Singapore", "searchQueries": ["intern"], "tier": "tier_1_consulting" },
-    { "slug": "jobdetails.nestle.com", "company": "Nestlé", "searchQueries": ["intern"], "tier": "tier_1_mnc" },
-    { "slug": "careers.ioh.co.id", "company": "Indosat Ooredoo Hutchison", "searchQueries": ["intern", "magang"], "tier": "tier_2_sea_tech" }
-  ],
-  "avature": [
-    { "slug": "careers.loreal.com/en/location/indonesia-jobs/3456/1643084/2", "company": "L'Oréal Indonesia", "tier": "tier_1_mnc" },
-    { "slug": "careers.loreal.com/en/location/singapore-jobs/3456/1880251/2", "company": "L'Oréal Singapore", "tier": "tier_1_mnc" },
-    { "slug": "www.mckinsey.com/careers/search-jobs?cities=Jakarta&query=intern", "company": "McKinsey & Company", "tier": "tier_1_consulting" }
-  ],
-  "eightfold": [
-    { "slug": "jobs.kraftheinz.com|kraftheinz.com", "company": "Kraft Heinz", "searchQueries": ["intern"], "tier": "tier_1_mnc" }
+  "ashby": [
+    {
+      "slug": "airwallex",
+      "company": "Airwallex"
+    },
+    {
+      "slug": "answerthis",
+      "company": "AnswerThis"
+    },
+    {
+      "slug": "aptura",
+      "company": "Aptura"
+    },
+    {
+      "slug": "bjakcareer",
+      "company": "BJAK",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "careerswift.ai",
+      "company": "Careerswift"
+    },
+    {
+      "slug": "Chapters",
+      "company": "Chapters"
+    },
+    {
+      "slug": "chartahealth",
+      "company": "Charta Health"
+    },
+    {
+      "slug": "clipboard",
+      "company": "Clipboard"
+    },
+    {
+      "slug": "ddn",
+      "company": "DDN"
+    },
+    {
+      "slug": "doit",
+      "company": "Doit",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "everai",
+      "company": "EverAI"
+    },
+    {
+      "slug": "factory",
+      "company": "Factory"
+    },
+    {
+      "slug": "flipper",
+      "company": "Flipper"
+    },
+    {
+      "slug": "growetalents",
+      "company": "Growe Talents"
+    },
+    {
+      "slug": "heymilo",
+      "company": "HeyMilo"
+    },
+    {
+      "slug": "holywater",
+      "company": "HOLYWATER TECH"
+    },
+    {
+      "slug": "hostinger",
+      "company": "Hostinger"
+    },
+    {
+      "slug": "lilt-production",
+      "company": "LILT"
+    },
+    {
+      "slug": "litmushiring",
+      "company": "Litmus"
+    },
+    {
+      "slug": "mecka.ai",
+      "company": "Mecka"
+    },
+    {
+      "slug": "openrouter",
+      "company": "OpenRouter"
+    },
+    {
+      "slug": "polygon-labs",
+      "company": "Polygon Labs"
+    },
+    {
+      "slug": "sensor-tower",
+      "company": "Sensor Tower"
+    },
+    {
+      "slug": "sieve",
+      "company": "Sieve"
+    },
+    {
+      "slug": "simplestudy",
+      "company": "SimpleStudy"
+    },
+    {
+      "slug": "supabase",
+      "company": "Supabase"
+    },
+    {
+      "slug": "tailor",
+      "company": "Tailor"
+    },
+    {
+      "slug": "tradeify",
+      "company": "Tradeify"
+    },
+    {
+      "slug": "trust-wallet",
+      "company": "Trust Wallet"
+    },
+    {
+      "slug": "turbopuffer",
+      "company": "turbopuffer"
+    },
+    {
+      "slug": "uipath",
+      "company": "UiPath"
+    },
+    {
+      "slug": "whippy",
+      "company": "Whippy"
+    },
+    {
+      "slug": "windranger",
+      "company": "Windranger Labs"
+    }
   ],
   "breezyhr": [
-    { "slug": "kredivo-group", "company": "Kredivo Group", "tier": "tier_2_sea_tech" }
+    {
+      "slug": "20four7va",
+      "company": "20four7VA"
+    },
+    {
+      "slug": "a-hiringgroup",
+      "company": "A Hiring Group"
+    },
+    {
+      "slug": "auric",
+      "company": "AURIC"
+    },
+    {
+      "slug": "bad-marketing",
+      "company": "BAD Marketing"
+    },
+    {
+      "slug": "coherence-os-inc",
+      "company": "Coherence OS"
+    },
+    {
+      "slug": "cove",
+      "company": "Cove Living Pte Ltd",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "euler",
+      "company": "EULER"
+    },
+    {
+      "slug": "fuelerate",
+      "company": "Fuelerate"
+    },
+    {
+      "slug": "highgrowth-io",
+      "company": "HighGrowth.io"
+    },
+    {
+      "slug": "hubble",
+      "company": "Hubble.Build"
+    },
+    {
+      "slug": "iix-global",
+      "company": "Impact Investment Exchange"
+    },
+    {
+      "slug": "immersive-technologies",
+      "company": "Immersive Technologies"
+    },
+    {
+      "slug": "kredivo-group",
+      "company": "Kredivo Group",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "minerva-project",
+      "company": "Minerva Project"
+    },
+    {
+      "slug": "netpoleon-nssg",
+      "company": "Netpoleon"
+    },
+    {
+      "slug": "proper-expression",
+      "company": "ProperExpression"
+    },
+    {
+      "slug": "seven-retail",
+      "company": "Seven Retail",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "softwareseni",
+      "company": "PT Software Services Indonesia"
+    },
+    {
+      "slug": "sunday",
+      "company": "Ice Cream Insurance Broker Co.,Ltd."
+    },
+    {
+      "slug": "telos-media",
+      "company": "Telos Media"
+    },
+    {
+      "slug": "transparent-hiring",
+      "company": "Transparent Hiring"
+    },
+    {
+      "slug": "uvation",
+      "company": "Uvation"
+    },
+    {
+      "slug": "veta-virtual-inc",
+      "company": "Veta Virtual"
+    },
+    {
+      "slug": "vigil-global",
+      "company": "TXP"
+    },
+    {
+      "slug": "wagomu",
+      "company": "WaGoMu #JapaneseClass needs you"
+    },
+    {
+      "slug": "yallaplay",
+      "company": "YallaPlay"
+    },
+    {
+      "slug": "yiyienglish",
+      "company": "YiYiEnglish"
+    }
+  ],
+  "dealls": [
+    {
+      "slug": "indonesia"
+    }
+  ],
+  "gem": [
+    {
+      "slug": "fireflies",
+      "company": "Fireflies"
+    }
+  ],
+  "greenhouse": [
+    {
+      "slug": "acommerce",
+      "company": "aCommerce",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "adasiaholdings",
+      "company": "AnyMind Group",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "agency",
+      "company": "Meridial"
+    },
+    {
+      "slug": "agoda",
+      "company": "Agoda"
+    },
+    {
+      "slug": "alpaca",
+      "company": "Alpaca"
+    },
+    {
+      "slug": "atoms",
+      "company": "Atoms"
+    },
+    {
+      "slug": "braze",
+      "company": "Braze"
+    },
+    {
+      "slug": "bybit",
+      "company": "Bybit"
+    },
+    {
+      "slug": "canonical",
+      "company": "Canonical"
+    },
+    {
+      "slug": "castrol",
+      "company": "Castrol"
+    },
+    {
+      "slug": "cloudbeds",
+      "company": "Cloudbeds"
+    },
+    {
+      "slug": "datadog",
+      "company": "Datadog"
+    },
+    {
+      "slug": "decibelfoundation",
+      "company": "Decibel Foundation"
+    },
+    {
+      "slug": "dkatalislabs",
+      "company": "DKatalis"
+    },
+    {
+      "slug": "elastic",
+      "company": "Elastic"
+    },
+    {
+      "slug": "firmus",
+      "company": "Firmus Technologies"
+    },
+    {
+      "slug": "flexport",
+      "company": "Flexport"
+    },
+    {
+      "slug": "globalgreengrowthinstitute",
+      "company": "Global Green Growth Institute"
+    },
+    {
+      "slug": "iftother",
+      "company": "IFT"
+    },
+    {
+      "slug": "infuse",
+      "company": "INFUSE"
+    },
+    {
+      "slug": "jobsatpurpose",
+      "company": "Purpose PBC"
+    },
+    {
+      "slug": "ninjaone",
+      "company": "NinjaOne"
+    },
+    {
+      "slug": "nuitee",
+      "company": "Nuitée"
+    },
+    {
+      "slug": "okx",
+      "company": "OKX"
+    },
+    {
+      "slug": "oliverseapac",
+      "company": "OLIVER - APAC"
+    },
+    {
+      "slug": "planetlabs",
+      "company": "Planet"
+    },
+    {
+      "slug": "referralsuseonly",
+      "company": "Referral Board"
+    },
+    {
+      "slug": "spacexglobal",
+      "company": "SpaceX",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "straitsx",
+      "company": "StraitsX",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "systemiq",
+      "company": "Systemiq",
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "ubiquiti",
+      "company": "Ubiquiti"
+    },
+    {
+      "slug": "veeamsoftware",
+      "company": "Veeam Software"
+    },
+    {
+      "slug": "verve",
+      "company": "Verve"
+    },
+    {
+      "slug": "wppmedia",
+      "company": "WPP Media",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "xendit",
+      "company": "Xendit",
+      "tier": "tier_2_sea_tech"
+    }
+  ],
+  "kalibrr": [
+    {
+      "slug": "accordinnovations",
+      "company": "Accord Innovations Indonesia"
+    },
+    {
+      "slug": "acromax-media-gmbh",
+      "company": "Acromax Media GmbH"
+    },
+    {
+      "slug": "algoritma",
+      "company": "Algoritma"
+    },
+    {
+      "slug": "allvacon",
+      "company": "Allvacon"
+    },
+    {
+      "slug": "applicad-indonesia",
+      "company": "AppliCAD Indonesia"
+    },
+    {
+      "slug": "astro-technologies-indonesia",
+      "company": "Astro Technologies Indonesia"
+    },
+    {
+      "slug": "ati-business-group",
+      "company": "ATI Business Group"
+    },
+    {
+      "slug": "bank-central-asia-1",
+      "company": "PT Bank Central Asia Tbk"
+    },
+    {
+      "slug": "bankuniversalbpr",
+      "company": "Bank Universal BPR"
+    },
+    {
+      "slug": "baskit",
+      "company": "Baskit"
+    },
+    {
+      "slug": "bca-syariah",
+      "company": "PT. Bank BCA Syariah"
+    },
+    {
+      "slug": "bfifinance",
+      "company": "PT BFI Finance Indonesia Tbk"
+    },
+    {
+      "slug": "billstone",
+      "company": "Billstone"
+    },
+    {
+      "slug": "boga-group",
+      "company": "Boga Group"
+    },
+    {
+      "slug": "bpr-cakradana",
+      "company": "PT Harmoni Tirtamas Makmur"
+    },
+    {
+      "slug": "btpn",
+      "company": "PT Bank SMBC Indonesia Tbk"
+    },
+    {
+      "slug": "btpn-syariah",
+      "company": "BTPN Syariah"
+    },
+    {
+      "slug": "bussan-auto-finance",
+      "company": "Bussan Auto Finance"
+    },
+    {
+      "slug": "care-technologies",
+      "company": "CARE Technologies"
+    },
+    {
+      "slug": "cetta-online-class",
+      "company": "Cetta Online Class"
+    },
+    {
+      "slug": "cititrans",
+      "company": "Cititrans"
+    },
+    {
+      "slug": "code-id",
+      "company": "Code.id"
+    },
+    {
+      "slug": "cti-group",
+      "company": "CTI Group"
+    },
+    {
+      "slug": "cv-onedaindo-sumber-makmur",
+      "company": "CV. Onedaindo Sumber Makmur"
+    },
+    {
+      "slug": "danareksa",
+      "company": "PT Kawasan Industri Indonesia"
+    },
+    {
+      "slug": "dans-multi-pro",
+      "company": "Dans Multi Pro"
+    },
+    {
+      "slug": "dekoruma",
+      "company": "Dekoruma"
+    },
+    {
+      "slug": "deptech-digital-indonesia",
+      "company": "Deptech Digital Indonesia"
+    },
+    {
+      "slug": "divino-gili-air",
+      "company": "Divino Gili Air"
+    },
+    {
+      "slug": "ef-adults-indonesia",
+      "company": "EF EFEKTA English for Adults"
+    },
+    {
+      "slug": "emilia-group",
+      "company": "Emilia Group"
+    },
+    {
+      "slug": "focusfolusiinfotamapt",
+      "company": "PT Focus Solusi Infotama"
+    },
+    {
+      "slug": "garuda-food",
+      "company": "Garudafood"
+    },
+    {
+      "slug": "gentem-learning-indonesia",
+      "company": "Gentem Indonesia Lifelong Learning Group"
+    },
+    {
+      "slug": "gimcyazzprjjyfx",
+      "company": "PT Mastersystem Infotama"
+    },
+    {
+      "slug": "gunung-sewu-group",
+      "company": "Gunung Sewu Kencana"
+    },
+    {
+      "slug": "hino-finance-indonesia",
+      "company": "Hino Finance Indonesia"
+    },
+    {
+      "slug": "howel-and-co",
+      "company": "Howel & Co"
+    },
+    {
+      "slug": "ics-compute",
+      "company": "ICS Compute"
+    },
+    {
+      "slug": "indonesia-stock-exchange",
+      "company": "Indonesia Stock Exchange"
+    },
+    {
+      "slug": "integrated-future-consulting-group-ifcg",
+      "company": "Integrated Future Consulting Group (IFCG)"
+    },
+    {
+      "slug": "jendela360",
+      "company": "Jendela Group"
+    },
+    {
+      "slug": "jumpstart-indonesia",
+      "company": "JumpStart Indonesia"
+    },
+    {
+      "slug": "kap-yonathan-dan-rekan",
+      "company": "KAP Yonathan dan Rekan"
+    },
+    {
+      "slug": "kitabisa-com",
+      "company": "Kitabisa"
+    },
+    {
+      "slug": "kompas-gramedia",
+      "company": "Kompas Gramedia"
+    },
+    {
+      "slug": "linkit-360",
+      "company": "LinkIT 360"
+    },
+    {
+      "slug": "metrodata",
+      "company": "PT Metrodata Electronics, Tbk"
+    },
+    {
+      "slug": "mitech",
+      "company": "MITech"
+    },
+    {
+      "slug": "mnj",
+      "company": "Marga Nusantara Jaya"
+    },
+    {
+      "slug": "mobius-digital",
+      "company": "Mobius Digital"
+    },
+    {
+      "slug": "mrbfinance",
+      "company": "MRBFinance"
+    },
+    {
+      "slug": "ntt-indonesia",
+      "company": "NTT INDONESIA TECHNOLOGY"
+    },
+    {
+      "slug": "odoo",
+      "company": "Odoo"
+    },
+    {
+      "slug": "otto-digital",
+      "company": "OttoDigital Group"
+    },
+    {
+      "slug": "pandafood",
+      "company": "Pandafood"
+    },
+    {
+      "slug": "pgi-data",
+      "company": "PGI Data"
+    },
+    {
+      "slug": "prima-vista-solusi",
+      "company": "PT. Prima Vista Solusi"
+    },
+    {
+      "slug": "prismas-jamintara",
+      "company": "Prismas Jamintara"
+    },
+    {
+      "slug": "pt-adi-data-informatika",
+      "company": "PT Adi Data Informatika"
+    },
+    {
+      "slug": "pt-adi-pragata-logistik",
+      "company": "PT Adi Pragata Logistik"
+    },
+    {
+      "slug": "pt-adicipta-inovasi-teknologi",
+      "company": "PT. Adicipta Inovasi Teknologi (AdIns)"
+    },
+    {
+      "slug": "pt-akhdani-reka-solusi",
+      "company": "PT Akhdani Reka Solusi"
+    },
+    {
+      "slug": "pt-amalura-multi-dimensi",
+      "company": "PT. Amalura Multi Dimensi"
+    },
+    {
+      "slug": "pt-aneka-search-indonesia-peepl",
+      "company": "PT Aneka Search Indonesia (Peepl)"
+    },
+    {
+      "slug": "pt-asuransi-allianz-life-indonesia",
+      "company": "PT Asuransi Allianz Life Indonesia"
+    },
+    {
+      "slug": "pt-asuransi-astra-buana",
+      "company": "Asuransi Astra"
+    },
+    {
+      "slug": "pt-bank-dki-bank-jakarta",
+      "company": "PT Bank DKI (Bank Jakarta)"
+    },
+    {
+      "slug": "pt-bank-ocbc-nisp-tbk",
+      "company": "PT Bank OCBC NISP, Tbk"
+    },
+    {
+      "slug": "pt-bca-finance",
+      "company": "PT BCA Finance"
+    },
+    {
+      "slug": "pt-berlian-sistem-informasi",
+      "company": "PT Berlian Sistem Informasi"
+    },
+    {
+      "slug": "pt-bumi-amartha-teknologi-mandiri",
+      "company": "PT Bumi Amartha Teknologi Mandiri"
+    },
+    {
+      "slug": "pt-cosmax-indonesia",
+      "company": "PT. Cosmax Indonesia"
+    },
+    {
+      "slug": "pt-crane-gold-indonesia",
+      "company": "PT Crane Gold Indonesia"
+    },
+    {
+      "slug": "pt-deka-integra-meditama",
+      "company": "PT Deka Integra Meditama"
+    },
+    {
+      "slug": "pt-dikai-technology-indonesia",
+      "company": "PT. Dikai Technology Indonesia"
+    },
+    {
+      "slug": "pt-evo-manufacturing-indonesia",
+      "company": "PT. Evo Manufacturing Indonesia"
+    },
+    {
+      "slug": "pt-galileo-indonesia-perdana-travelport-indonesia",
+      "company": "GIP Group"
+    },
+    {
+      "slug": "pt-giftee-international-indonesia",
+      "company": "PT Giftee International Indonesia"
+    },
+    {
+      "slug": "pt-git-gow-ayo",
+      "company": "Mamikos"
+    },
+    {
+      "slug": "pt-go-online-solusi",
+      "company": "Gositus"
+    },
+    {
+      "slug": "pt-grandwork-interior-indonesia",
+      "company": "PT Grandwork Interior Indonesia"
+    },
+    {
+      "slug": "pt-gtech-digital-asia",
+      "company": "GTech Group"
+    },
+    {
+      "slug": "pt-homex-global-integrator",
+      "company": "PT. Homex Global Integrator"
+    },
+    {
+      "slug": "pt-idx-solusi-teknologi-informasi",
+      "company": "PT IDX Solusi Teknologi Informasi"
+    },
+    {
+      "slug": "pt-impack-pratama-industri-tbk",
+      "company": "PT Impack Pratama Industri Tbk"
+    },
+    {
+      "slug": "pt-indocyber-global-technology",
+      "company": "PT. Indocyber Global Teknologi"
+    },
+    {
+      "slug": "pt-indomobil-prima-niaga",
+      "company": "PT INDOMOBIL PRIMA NIAGA"
+    },
+    {
+      "slug": "pt-indonesia-fintopia-technology",
+      "company": "PT Indonesia Fintopia Technology"
+    },
+    {
+      "slug": "pt-infokes-indonesia",
+      "company": "PT Infokes Indonesia"
+    },
+    {
+      "slug": "pt-inmotion-inovasi-teknologi",
+      "company": "PT InMotion Inovasi Teknologi"
+    },
+    {
+      "slug": "pt-jaya-kreasi-indonesia",
+      "company": "PT. Jaya Kreasi Indonesia"
+    },
+    {
+      "slug": "pt-kairos-utama-indonesia",
+      "company": "PT Kairos Utama Indonesia"
+    },
+    {
+      "slug": "pt-krakatau-posco",
+      "company": "PT Krakatau Posco"
+    },
+    {
+      "slug": "pt-media-mitrakarya-indonesia",
+      "company": "PT Media Mitrakarya Indonesia"
+    },
+    {
+      "slug": "pt-mitra-kiara-indonesia",
+      "company": "PT Mitra Kiara Indonesia"
+    },
+    {
+      "slug": "pt-panen-artha-nusa",
+      "company": "PT Pantja Artha Niaga"
+    },
+    {
+      "slug": "pt-pasifik-cipta-mandiri",
+      "company": "PT Pasifik Cipta Mandiri"
+    },
+    {
+      "slug": "pt-peruri-digital-security-pds",
+      "company": "PT Peruri Digital Security (PDS)"
+    },
+    {
+      "slug": "pt-prima-karya-sarana-sejahtera",
+      "company": "PT. Prima Karya Sarana Sejahtera"
+    },
+    {
+      "slug": "pt-prismalink-international",
+      "company": "PT Prismalink International"
+    },
+    {
+      "slug": "pt-prodia-widyahusada-tbk-prodia",
+      "company": "PT Prodia Widyahusada Tbk. (Prodia)"
+    },
+    {
+      "slug": "pt-ravindra-putrapratama",
+      "company": "PT Ravindra Putrapratama"
+    },
+    {
+      "slug": "pt-reycom-document-solusi",
+      "company": "Reycom Document Solusi (RDS Group)"
+    },
+    {
+      "slug": "pt-rizki-tujuhbelas-kelola-r17-group",
+      "company": "R17 Group"
+    },
+    {
+      "slug": "pt-sakti-rekatama-cipta",
+      "company": "PT SAKTI REKATAMA CIPTA"
+    },
+    {
+      "slug": "pt-sapta-tunas-teknologi",
+      "company": "PT Sapta Tunas Teknologi"
+    },
+    {
+      "slug": "pt-serendipity-consulting-indonesia",
+      "company": "PT Serendipity Consulting Indonesia"
+    },
+    {
+      "slug": "pt-siaga-abdi-utama",
+      "company": "PT. Siaga Abdi Utama"
+    },
+    {
+      "slug": "pt-stars-global-resources-indonesia",
+      "company": "PT Stars Global Resources Indonesia"
+    },
+    {
+      "slug": "pt-tiga-daya-digital-indonesia-eksad-technology",
+      "company": "PT Tiga Daya Digital Indonesia (Eksad Technology)"
+    },
+    {
+      "slug": "pt-trojan-kreasindo-berdikari",
+      "company": "PT Trojan Kreasindo Berdikari"
+    },
+    {
+      "slug": "rept-battero",
+      "company": "REPT BATTERO"
+    },
+    {
+      "slug": "ruangguru",
+      "company": "Ruangguru"
+    },
+    {
+      "slug": "simbadda-group",
+      "company": "Simbadda Group"
+    },
+    {
+      "slug": "sun-education",
+      "company": "SUN Education (Part of StudyIn)"
+    },
+    {
+      "slug": "surya-artha-nusantara-finance",
+      "company": "Surya Artha Nusantara Finance"
+    },
+    {
+      "slug": "tower-bersama-group",
+      "company": "Tower Bersama Group"
+    },
+    {
+      "slug": "toyota-astra-financial-services",
+      "company": "Toyota Astra Financial Services"
+    },
+    {
+      "slug": "trimegah-securities",
+      "company": "Trimegah Sekuritas Indonesia"
+    },
+    {
+      "slug": "vlink-inc",
+      "company": "VLink Inc"
+    },
+    {
+      "slug": "waste4change-1",
+      "company": "Waste4Change"
+    },
+    {
+      "slug": "wfveagezndntcyt",
+      "company": "PT Astra Graphia Information Technology"
+    },
+    {
+      "slug": "yayasan-konservasi-alam-nusantara",
+      "company": "Yayasan Konservasi Alam Nusantara"
+    }
+  ],
+  "lever": [
+    {
+      "slug": "amarbank",
+      "company": "Amar Bank",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "atibusinessgroup",
+      "company": "ATI Business Group",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "BTSE",
+      "company": "BTSE"
+    },
+    {
+      "slug": "distru",
+      "company": "Distru"
+    },
+    {
+      "slug": "getwingapp",
+      "company": "Wing Assistant"
+    },
+    {
+      "slug": "GoToGroup",
+      "company": "GoTo",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "lamudi",
+      "company": "Lamudi",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "nibiru",
+      "company": "Nibiru"
+    },
+    {
+      "slug": "nium",
+      "company": "Nium",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "payjoy",
+      "company": "PayJoy",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "paytm",
+      "company": "Paytm",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "repurposeglobal",
+      "company": "rePurpose Global",
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "shopback-2",
+      "company": "ShopBack",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "spotify",
+      "company": "Spotify",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "vrchat",
+      "company": "VRChat"
+    },
+    {
+      "slug": "weloglobal",
+      "company": "Welo Global"
+    }
+  ],
+  "oracle": [
+    {
+      "slug": "ebfr.fa.us2.oraclecloud.com|CX_3001",
+      "company": "Oceaneering"
+    },
+    {
+      "slug": "ecyq.fa.em2.oraclecloud.com|CX_1",
+      "company": "DNV"
+    },
+    {
+      "slug": "edsv.fa.us2.oraclecloud.com|CX_1",
+      "company": "McDermott"
+    },
+    {
+      "slug": "egay.fa.us6.oraclecloud.com|CX_4001",
+      "company": "NOV"
+    },
+    {
+      "slug": "ejox.fa.ap1.oraclecloud.com|CX_5",
+      "company": "CIMB Niaga"
+    },
+    {
+      "slug": "ejwl.fa.us2.oraclecloud.com|CX",
+      "company": "Marriott"
+    },
+    {
+      "slug": "empq.fa.ap2.oraclecloud.com|CX_1001",
+      "company": "OCBC Indonesia"
+    },
+    {
+      "slug": "epgv.fa.em3.oraclecloud.com|CX_2001",
+      "company": "ADES Global"
+    },
+    {
+      "slug": "estm.fa.em2.oraclecloud.com|CX_1",
+      "company": "UNDP"
+    },
+    {
+      "slug": "fa-esfy-saasfaprod1.fa.ocs.oraclecloud.com|dexa-group-en",
+      "company": "Dexa Group"
+    },
+    {
+      "slug": "fa-evlj-saasfaprod1.fa.ocs.oraclecloud.com|CX_1001",
+      "company": "IOM"
+    },
+    {
+      "slug": "jpmc.fa.oraclecloud.com|CX_1001|300000000289348",
+      "company": "JPMorgan Chase"
+    }
+  ],
+  "personio": [
+    {
+      "slug": "liveeo-gmbh",
+      "company": "LiveEO"
+    },
+    {
+      "slug": "sfc",
+      "company": "Smart Freight Centre"
+    }
+  ],
+  "prosple": [
+    {
+      "slug": "indonesia"
+    }
+  ],
+  "recruitee": [
+    {
+      "slug": "cbsapac",
+      "company": "cbs APAC",
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "eworgmbh",
+      "company": "EWOR GmbH"
+    },
+    {
+      "slug": "kcoverseaseducation",
+      "company": "KC Overseas Education"
+    },
+    {
+      "slug": "ozeol",
+      "company": "Ozeol"
+    },
+    {
+      "slug": "pur",
+      "company": "PUR"
+    },
+    {
+      "slug": "tether",
+      "company": "Tether Operations Limited"
+    }
+  ],
+  "rippling": [
+    {
+      "slug": "branch",
+      "company": "Branch Metrics, Inc."
+    },
+    {
+      "slug": "cirrascale-careers",
+      "company": "Cirrascale"
+    },
+    {
+      "slug": "edgeconnex",
+      "company": "EdgeConneX"
+    },
+    {
+      "slug": "eurasia-group",
+      "company": "Eurasia Group"
+    },
+    {
+      "slug": "guestbook-job-requisitions",
+      "company": "Guestbook Rewards, Inc."
+    },
+    {
+      "slug": "kline-company-inc",
+      "company": "Kline + Company"
+    },
+    {
+      "slug": "perle",
+      "company": "Perle"
+    },
+    {
+      "slug": "rippling",
+      "company": "Rippling"
+    }
+  ],
+  "smartrecruiters": [
+    {
+      "slug": "accor",
+      "company": "Accor"
+    },
+    {
+      "slug": "AccorCorpo",
+      "company": "AccorCorpo"
+    },
+    {
+      "slug": "AccorHotel",
+      "company": "AccorHotel"
+    },
+    {
+      "slug": "agriaku",
+      "company": "Agriaku",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "AJobThing1",
+      "company": "A Job Thing"
+    },
+    {
+      "slug": "BoschGroup",
+      "company": "Bosch Group",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "CarousellGroup",
+      "company": "Carousell Group",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "Cermaticom",
+      "company": "Cermati.com",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "Coface",
+      "company": "Coface"
+    },
+    {
+      "slug": "EtihadAirways5",
+      "company": "Etihad Airways",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "Grab",
+      "company": "Grab",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "kataai",
+      "company": "Kata.ai",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "LouisDreyfusCompany",
+      "company": "Louis Dreyfus Company",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "lumina1",
+      "company": "Lumina"
+    },
+    {
+      "slug": "LVMH2",
+      "company": "LVMH"
+    },
+    {
+      "slug": "MattelInc",
+      "company": "Mattel"
+    },
+    {
+      "slug": "PremiumTechnology",
+      "company": "Premium Technology",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "Proforest",
+      "company": "Proforest",
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "ptcommeasuresolutionsindonesia",
+      "company": "PT Commeasure Solutions Indonesia"
+    },
+    {
+      "slug": "PTOttoMenaraGlobalindo1",
+      "company": "PT Otto Menara Globalindo",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "QIMA",
+      "company": "QIMA"
+    },
+    {
+      "slug": "qraved",
+      "company": "Qraved",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "RATAID",
+      "company": "RATA ID",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "RolandBerger",
+      "company": "Roland Berger",
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "SampoernaSchoolsSystem",
+      "company": "Sampoerna Schools System"
+    },
+    {
+      "slug": "SAPITBusinessSysteme",
+      "company": "SAP IT Business Systeme"
+    },
+    {
+      "slug": "seek",
+      "company": "SEEK"
+    },
+    {
+      "slug": "siloamcareers",
+      "company": "Siloam Hospitals Group"
+    },
+    {
+      "slug": "SyngentaGroup",
+      "company": "Syngenta Group"
+    },
+    {
+      "slug": "VeoliaEnvironnementSA",
+      "company": "Veolia Environnement SA"
+    },
+    {
+      "slug": "WallStreetEnglish5",
+      "company": "Wall Street English"
+    }
+  ],
+  "successfactors": [
+    {
+      "slug": "careers.danamon.co.id",
+      "company": "Danamon",
+      "searchQueries": [
+        "Jakarta"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "careers.ey.com",
+      "company": "EY",
+      "searchQueries": [
+        "intern"
+      ],
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "careers.fitch.group",
+      "company": "Fitch Group",
+      "searchQueries": [
+        "Jakarta"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "jobs.adidas-group.com",
+      "company": "adidas",
+      "searchQueries": [
+        "Indonesia",
+        "intern",
+        "magang"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "jobs.cargill.com|/search/?q=&locationsearch=Indonesia",
+      "company": "Cargill"
+    },
+    {
+      "slug": "jobs.dsv.com",
+      "company": "DSV",
+      "searchQueries": [
+        "Indonesia",
+        "intern",
+        "magang"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "jobs.sea.deloitte.com",
+      "company": "Deloitte",
+      "searchQueries": [
+        "intern"
+      ],
+      "tier": "tier_1_consulting"
+    }
+  ],
+  "teamtailor": [
+    {
+      "slug": "bobobox",
+      "company": "Bobobox"
+    },
+    {
+      "slug": "cartrackasiacareerpage",
+      "company": "Cartrack"
+    },
+    {
+      "slug": "elsa",
+      "company": "ELSA"
+    },
+    {
+      "slug": "livit",
+      "company": "Livit"
+    },
+    {
+      "slug": "medorliverecruitment",
+      "company": "Medor Recruitment (Live)"
+    },
+    {
+      "slug": "mova",
+      "company": "MOVA"
+    },
+    {
+      "slug": "recruitgo",
+      "company": "RecruitGo"
+    },
+    {
+      "slug": "revalue",
+      "company": "Revalue"
+    },
+    {
+      "slug": "tlcworldwide",
+      "company": "TLC Worldwide"
+    }
+  ],
+  "workable": [
+    {
+      "slug": "accelerasia",
+      "company": "AccelerAsia"
+    },
+    {
+      "slug": "ajaib",
+      "company": "Ajaib",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "amartha",
+      "company": "Amartha",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "amoda",
+      "company": "AMODA"
+    },
+    {
+      "slug": "avomind",
+      "company": "Avomind"
+    },
+    {
+      "slug": "ayana",
+      "company": "AYANA Hospitality"
+    },
+    {
+      "slug": "biota-smart-home",
+      "company": "BIOTA Smart Home"
+    },
+    {
+      "slug": "botsync-1",
+      "company": "Botsync"
+    },
+    {
+      "slug": "elvtrcom",
+      "company": "ELVTR"
+    },
+    {
+      "slug": "fuku",
+      "company": "Fuku"
+    },
+    {
+      "slug": "indico",
+      "company": "PT Telkomsel Ekosistem Digital"
+    },
+    {
+      "slug": "intellecthq",
+      "company": "Intellect"
+    },
+    {
+      "slug": "intrepid-asia",
+      "company": "Intrepid Asia"
+    },
+    {
+      "slug": "lovebonito",
+      "company": "Love, Bonito"
+    },
+    {
+      "slug": "luxasia",
+      "company": "LUXASIA",
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "midplaza",
+      "company": "Midplaza Holding"
+    },
+    {
+      "slug": "pt-link-net-tbk-1",
+      "company": "PT Link Net Tbk"
+    },
+    {
+      "slug": "reapra-pte-ltd",
+      "company": "Reapra",
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "rystad-energy",
+      "company": "Rystad Energy"
+    },
+    {
+      "slug": "stranger-soccer-1",
+      "company": "Stranger Soccer"
+    },
+    {
+      "slug": "teleport-careers",
+      "company": "Teleport"
+    }
+  ],
+  "workday": [
+    {
+      "slug": "3m.wd1/Search",
+      "company": "IDN P.T. 3M Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "abbott.wd5/abbottcareers",
+      "company": "Abbott",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "accenture.wd103/AvanadeCareers",
+      "company": "Avanade",
+      "searchQueries": [
+        "Indonesia",
+        "Jakarta"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "ag.wd3/airbus",
+      "company": "Airbus",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "aia.wd3/External",
+      "company": "AIA Financial",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "airasia.wd3/careers",
+      "company": "IAA PT. INDONESIA AIRASIA",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "airliquidehr.wd3/AirLiquideExternalCareer",
+      "company": "Air Liquide",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "alcon.wd5/careers_alcon",
+      "company": "PT. CIBA Vision Batam Company",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "astrazeneca.wd3/Careers",
+      "company": "AstraZeneca",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "astreya.wd5/life-at-astreya-opportunities",
+      "company": "Astreya",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "averis.wd3/RGE",
+      "company": "RGE Group",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "bakerhughes.wd5/BakerHughes",
+      "company": "Baker Hughes",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "baxter.wd1/baxter",
+      "company": "Baxter",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "beca.wd105/Beca",
+      "company": "PT Bimatekno Karyatama Konsultan",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "binus.wd3/lifeatbinus",
+      "company": "BINUS",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "bpinternational.wd3/bpCareers",
+      "company": "bp",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "brenntag.wd3/brenntag_jobs",
+      "company": "Brenntag",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "cabotcorp.wd12/careers",
+      "company": "Cabot Corporation",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "cat.wd5/CaterpillarCareers",
+      "company": "Caterpillar",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "chagee.wd102/External",
+      "company": "CHAGEE",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "cisco.wd5/cisco_careers",
+      "company": "Cisco",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "citi.wd5/2",
+      "company": "Citi",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "coke.wd1/coca-cola-careers",
+      "company": "PT Coca-Cola Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "covestro.wd3/cov_external",
+      "company": "Covestro",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "crowdstrike.wd5/crowdstrikecareers",
+      "company": "CrowdStrike",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "cw.wd1/External",
+      "company": "Cushman & Wakefield",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "db.wd3/DBWebsite",
+      "company": "0788 Deutsche Bank Aktiengesellschaft, Filiale Jakarta",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "dbs.wd3/DBS_Careers",
+      "company": "DBS",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "dentsuaegis.wd3/DAN_GLOBAL",
+      "company": "PT. Mahardhika Insani Adiwarna",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "diageo.wd3/Diageo_Careers",
+      "company": "Gitaswara Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "elanco.wd5/External_Career",
+      "company": "Elanco",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "electrolux.wd3/ElectroluxCareerSite",
+      "company": "Electrolux",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "erm.wd3/ERM_Careers",
+      "company": "ERM",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "fastretailing.wd3/headquarters_id_Uniqlo",
+      "company": "UNIQLO Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "ffive.wd5/f5jobs",
+      "company": "PT FFIVE SERIVCES INDONESIA",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "flextronics.wd1/Careers",
+      "company": "PT. Flextronics Technology Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "flsmidth.wd3/FLS_Global",
+      "company": "P.T. FLSmidth Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "fwd.wd3/FWDcareersite",
+      "company": "FWD Insurance",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "galderma.wd3/broadbean_external",
+      "company": "Galderma",
+      "searchQueries": [
+        "Jakarta"
+      ]
+    },
+    {
+      "slug": "gea.wd3/GEACareers",
+      "company": "ID02 GEA Westfalia Separator Indonesia, PT",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "gehc.wd5/GEHC_ExternalSite",
+      "company": "GE HealthCare",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "gevernova.wd5/vernova_externalsite",
+      "company": "PT Gas Turbine Center Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "goldenagri.wd3/SMART_Careers",
+      "company": "Golden Agri-Resources",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "gsk.wd5/GSKCareers",
+      "company": "GSK",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "gsknch.wd3/GSKCareers",
+      "company": "P.T. Sterling Products Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "heinz.wd1/KraftHeinz_Careers",
+      "company": "Kraft Heinz",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "hellmann.wd103/hellmannexternaljobs",
+      "company": "Hellmann Worldwide Logistics",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "hitachi.wd1/hitachi",
+      "company": "Hitachi Energy",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "ingredion.wd1/ingredioncareers",
+      "company": "Ingredion",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "iqvia.wd1/IQVIA",
+      "company": "IQVIA",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "itron.wd5/Itron",
+      "company": "Itron",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "japfa.wd102/External",
+      "company": "Japfa",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "jci.wd5/JCI",
+      "company": "YAT PT Johnson Controls Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "jd.wd103/Careers_at_JD",
+      "company": "JD Industrials",
+      "searchQueries": [
+        "Jakarta",
+        "intern",
+        "magang"
+      ]
+    },
+    {
+      "slug": "jj.wd5/JJ",
+      "company": "8268-PT. Johnson and Johnson Indonesia Two Legal Entity",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "jll.wd1/jllcareers",
+      "company": "FAA-PT Jones Lang Lasalle",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "kalbe.wd102/External",
+      "company": "Kalbe",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "kbr.wd5/KBR_Careers",
+      "company": "KBR",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "maersk.wd3/Maersk_Careers",
+      "company": "Maersk",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "manulife.wd3/MFCJH_Jobs",
+      "company": "Manulife",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "mastercard.wd1/CorporateCareers",
+      "company": "Mastercard",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "mdlz.wd3/External",
+      "company": "ID05 Mondelez Indonesia MFG",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "medline.wd5/Medline",
+      "company": "Medline",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "medtronic.wd1/MedtronicCareers",
+      "company": "Medtronic",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "michelinhr.wd3/BROADBEAN_external",
+      "company": "PT MICHELIN INDONESIA",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "michelinhr.wd3/Michelin",
+      "company": "Michelin",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "minor.wd102/Careers",
+      "company": "Minor International",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "mmc.wd1/MMC",
+      "company": "PT Marsh Insurance Brokers Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "mmsgroup.wd102/biteracareers",
+      "company": "PT Mitra Informatika Gemilang",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "motorolasolutions.wd5/Careers",
+      "company": "Motorola Solutions",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "msd.wd5/SearchJobs",
+      "company": "PT Merck Sharp and Dohme Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "mufgub.wd3/MUFG-Careers",
+      "company": "MUFG",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "mufgub.wd3/MUFG-EarlyCareers",
+      "company": "MUFG",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "mymvw.wd5/MVW",
+      "company": "PT. Indonesia MOC Services",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "nike.wd1/nke",
+      "company": "Nike",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "nttglobaldatacenters.wd501/External",
+      "company": "NTT Global Data Centers",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "nttlimited.wd3/NTT_Careers",
+      "company": "NTT",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "nutreco.wd3/Nutreco_External",
+      "company": "Nutreco",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "opella.wd103/OpellaCareers",
+      "company": "Opella",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "otis.wd504/REC_Ext_Gateway",
+      "company": "Otis",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "path.wd1/External",
+      "company": "PATH",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "pfizer.wd1/PfizerCareers",
+      "company": "Pfizer",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "pg.wd5/1000",
+      "company": "Procter & Gamble",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "phcgroup.wd3/PHC_Indonesia_Careers",
+      "company": "PHC Group",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "philips.wd3/jobs-and-careers",
+      "company": "Philips",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "popmart.wd102/popmart",
+      "company": "POP MART",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "prudential.wd3/prudential",
+      "company": "Prudential",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "prudential.wd3/prudential_eastspring",
+      "company": "Eastspring Investments",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "puma.wd502/Jobs_at_Puma",
+      "company": "PUMA",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "pwc.wd3/Global_Campus_Careers",
+      "company": "KAP Rintis, Jumadi, Rianto & Rekan",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "pwc.wd3/Global_Experienced_Careers",
+      "company": "PwC",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "pzcussons.wd3/CareersPZCussons",
+      "company": "PZ Cussons",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "rhe.wd3/R1111",
+      "company": "Rhenus Logistics",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "roche.wd3/roche-ext",
+      "company": "Roche",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "rockwellautomation.wd1/External_Rockwell_Automation",
+      "company": "PT Rockwell Automation Indonesia (IDN)",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "rollsroyce.wd3/Intern_Graduate",
+      "company": "Rolls-Royce",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "rollsroyce.wd3/Professional",
+      "company": "Rolls-Royce",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "salesforce.wd12/External_Career_Site",
+      "company": "Salesforce",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "scj.wd5/External_Career_Site",
+      "company": "SC Johnson",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "sdguthrie.wd3/SDGUTHRIEINTERNATIONAL",
+      "company": "SD Guthrie International",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "sdguthrie.wd3/SDGUTHRIEMINAMAS",
+      "company": "SD Guthrie (Minamas Plantation)",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "solenis.wd1/Solenis",
+      "company": "PT Diversey Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "spgi.wd5/SPGI_Careers",
+      "company": "S&P Global",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "surbanajurong.wd3/careersatsmec",
+      "company": "SMEC",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "surbanajurong.wd3/SJ_Careers",
+      "company": "PT SJ Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "synnex.wd5/tdsynnexcareers",
+      "company": "TD SYNNEX",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "takeda.wd502/External",
+      "company": "Takeda",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "tapestry.wd108/Tapestry_Careers",
+      "company": "Tapestry",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "tateandlyle.wd3/tlcareers",
+      "company": "PT Tate & Lyle Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "tencent.wd1/Tencent_Careers",
+      "company": "PT Kite Bird Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "tiketdotcom.wd3/Tiket_Careers",
+      "company": "tiket.com",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_2_sea_tech"
+    },
+    {
+      "slug": "trendmicro.wd3/External",
+      "company": "Trend Micro",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "unhcr.wd3/External",
+      "company": "United Nations High Commissioner for Refugees",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "unilever.wd3/unilever_experienced_professionals",
+      "company": "Unilever",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "uobgroup.wd3/UOBExternal",
+      "company": "UOB",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "valeo.wd3/valeo_jobs",
+      "company": "Valeo",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "valmet.wd103/External",
+      "company": "Valmet",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "veralto.wd1/hachjobs",
+      "company": "Hach (Veralto)",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "vfc.wd5/vfc_careers",
+      "company": "VF Corporation",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    },
+    {
+      "slug": "visa.wd5/Visa",
+      "company": "Visa",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_mnc"
+    },
+    {
+      "slug": "wri.wd501/WRI",
+      "company": "World Resources Institute Indonesia",
+      "searchQueries": [
+        "Indonesia"
+      ],
+      "tier": "tier_1_consulting"
+    },
+    {
+      "slug": "xylem.wd5/xylem-careers",
+      "company": "Xylem",
+      "searchQueries": [
+        "Indonesia"
+      ]
+    }
   ]
 }

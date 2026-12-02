@@ -55,7 +55,8 @@ export async function sync(opts: {
           // an empty answer is more likely a broken feed than a truly empty one: keep what we have
           if (jobs.length) {
             r.newJobs += upsertJobs(jobs);
-            r.closed += closeMissing(name, name, jobs.map(j => j.id));
+            if (!isTruncated(jobs)) r.closed += closeMissing(name, name, jobs.map(j => j.id));
+            else r.closed += closeUnseenSince(name, name, new Date(Date.now() - UNSEEN_CLOSE_MS).toISOString());
             r.jobsSeen += jobs.length;
           }
           r.feeds[name] = jobs.length;

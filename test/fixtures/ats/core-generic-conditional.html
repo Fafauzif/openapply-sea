@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<form id="candidate">
+  <h1>Candidate information</h1>
+  <label for="first">First Name</label><input id="first" name="first" required>
+  <label for="last">Last Name</label><input id="last" name="last" required>
+  <button type="button">Save Draft</button>
+</form>
+<form id="separate-submission" action="/unexpected-destination" method="post">
+  <button type="submit">Submit</button>
+</form>
+<script>
+  window.fixtureSubmits = 0;
+  document.addEventListener('submit', event => {
+    event.preventDefault();
+    window.fixtureSubmits++;
+  });
+</script>
+</html>

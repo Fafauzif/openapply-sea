@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   url TEXT NOT NULL,
   apply_url TEXT NOT NULL,
   department TEXT, employment_type TEXT,
-  salary_min REAL, salary_max REAL, salary_currency TEXT,
-  posted_at TEXT,
+  salary_min REAL, salary_max REAL, salary_currency TEXT, salary_period TEXT,
+  language TEXT, posted_at TEXT, valid_through TEXT,
   first_seen TEXT NOT NULL,
   last_seen TEXT NOT NULL,
   open INTEGER NOT NULL DEFAULT 1
@@ -116,6 +116,8 @@ export function getDb(): DatabaseSync {
     d.exec(SCHEMA);
     migrate(d);
     d.exec(TRIGGERS);
+    d.function("job_in_region", { deterministic: true }, (location, remote, region) =>
+      jobInRegion({ location: String(location ?? ""), remote: Boolean(remote) }, region as JobRegion) ? 1 : 0);
   } catch (e) { d.close(); throw e; }
   db = d;
   return d;
@@ -128,6 +130,17 @@ export function getDb(): DatabaseSync {
  */
 function migrate(d: DatabaseSync): void {
   const cols = d.prepare("PRAGMA table_info(jobs)").all() as Row[];
+  const metadataColumns = ["salary_period", "language", "valid_through"];
+  if (metadataColumns.some(name => !cols.some(c => c.name === name))) {
+    d.exec("BEGIN IMMEDIATE");
+    try {
+      const current = d.prepare("PRAGMA table_info(jobs)").all() as Row[];
+      for (const name of metadataColumns) {
+        if (!current.some(c => c.name === name)) d.exec(`ALTER TABLE jobs ADD COLUMN ${name} TEXT`);
+      }
+      d.exec("COMMIT");
+    } catch (e) { d.exec("ROLLBACK"); throw e; }
+  }
   if (!cols.some(c => c.name === "desc_full")) d.exec("ALTER TABLE jobs ADD COLUMN desc_full INTEGER NOT NULL DEFAULT 0");
   const appCols = d.prepare("PRAGMA table_info(applications)").all() as Row[];
   if (!appCols.some(c => c.name === "source")) d.exec("ALTER TABLE applications ADD COLUMN source TEXT");
@@ -172,6 +185,8 @@ function rowToJob(r: Row): Job {
     applyUrl: r.apply_url, department: r.department ?? undefined,
     employmentType: r.employment_type ?? undefined, salaryMin: r.salary_min ?? undefined,
     salaryMax: r.salary_max ?? undefined, salaryCurrency: r.salary_currency ?? undefined,
+    salaryPeriod: r.salary_period ?? undefined, language: r.language ?? undefined,
+    validThrough: r.valid_through ?? undefined,
     postedAt: r.posted_at ?? undefined, firstSeen: r.first_seen, lastSeen: r.last_seen,
     open: !!r.open,
   };
@@ -193,16 +208,20 @@ export function upsertJobs(jobs: NormalizedJob[]): number {
   const t = now();
   const exists = d.prepare("SELECT 1 FROM jobs WHERE id = ?");
   const ins = d.prepare(`INSERT INTO jobs (id, ats, board_slug, company, title, location, remote, description, desc_full,
-      url, apply_url, department, employment_type, salary_min, salary_max, salary_currency, posted_at,
+      url, apply_url, department, employment_type, salary_min, salary_max, salary_currency, salary_period,
+      language, valid_through, posted_at,
       first_seen, last_seen, open)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
     ON CONFLICT(id) DO UPDATE SET company=excluded.company, title=excluded.title,
+      board_slug=CASE WHEN jobs.ats='kalibrr' AND excluded.ats='kalibrr' AND excluded.board_slug<>'kalibrr'
+        THEN excluded.board_slug ELSE jobs.board_slug END,
       location=excluded.location, remote=excluded.remote,
       description=CASE WHEN jobs.desc_full = 1 AND excluded.desc_full = 0 THEN jobs.description ELSE excluded.description END,
       desc_full=CASE WHEN jobs.desc_full = 1 AND excluded.desc_full = 0 THEN 1 ELSE excluded.desc_full END,
       url=excluded.url, apply_url=excluded.apply_url, department=excluded.department,
       employment_type=excluded.employment_type, salary_min=excluded.salary_min,
-      salary_max=excluded.salary_max, salary_currency=excluded.salary_currency,
+      salary_max=excluded.salary_max, salary_currency=excluded.salary_currency, salary_period=excluded.salary_period,
+      language=COALESCE(excluded.language, jobs.language), valid_through=COALESCE(excluded.valid_through, jobs.valid_through),
       posted_at=CASE WHEN jobs.ats = 'workday' AND jobs.posted_at < excluded.posted_at THEN jobs.posted_at
         ELSE COALESCE(excluded.posted_at, jobs.posted_at) END, last_seen=excluded.last_seen, open=1`);
   let fresh = 0;
@@ -213,7 +232,8 @@ export function upsertJobs(jobs: NormalizedJob[]): number {
       const desc = storedDescription(j);
       ins.run(j.id, j.ats, j.boardSlug, j.company, j.title, j.location ?? "", j.remote ? 1 : 0,
         desc.text, desc.full, j.url, j.applyUrl || j.url, j.department ?? null, j.employmentType ?? null,
-        j.salaryMin ?? null, j.salaryMax ?? null, j.salaryCurrency ?? null, j.postedAt ?? null, t, t);
+        j.salaryMin ?? null, j.salaryMax ?? null, j.salaryCurrency ?? null, j.salaryPeriod ?? null,
+        j.language ?? null, j.validThrough ?? null, j.postedAt ?? null, t, t);
     }
     d.exec("COMMIT");
   } catch (e) {
@@ -234,8 +254,10 @@ export function insertHistoryJob(id: string, company: string, title: string, url
 }
 
 /** Store the complete posting text fetched on demand. */
-export function setFullDescription(id: string, text: string): void {
-  getDb().prepare("UPDATE jobs SET description = ?, desc_full = 1 WHERE id = ?").run(text, id);
+export function setFullDescription(id: string, text: string, metadata: Pick<NormalizedJob, "language" | "validThrough"> = {}): void {
+  getDb().prepare(`UPDATE jobs SET description = ?, desc_full = 1,
+    language = COALESCE(?, language), valid_through = COALESCE(?, valid_through) WHERE id = ?`)
+    .run(text, metadata.language ?? null, metadata.validThrough ?? null, id);
 }
 
 /** A posting that 404s on its ATS is gone. */
@@ -285,7 +307,26 @@ export function ftsQuery(q: string): string {
     .map(w => `"${w.replace(/"/g, "")}"*`).join(" ");
 }
 
-export function searchJobs(f: JobFilters = {}): { total: number; jobs: Job[] } {
+type JobRegion = NonNullable<JobFilters["region"]>;
+const JAKARTA_METRO = /\b(?:jakarta|jabodetabek|depok|bogor|bekasi|cikarang|tangerang|bsd|serpong)\b/i;
+const INDONESIA_LOCATION = /\b(?:indonesia|bandung|bali|denpasar|surabaya|medan|yogyakarta|jogja|semarang|makassar|batam|balikpapan|palembang|malang|solo|surakarta|banten|jawa|java|sumatra|sumatera|kalimantan|sulawesi|papua|padang|karawang|pekanbaru|lampung|samarinda|banjarmasin|banjarbaru|pontianak|manado|palangkaraya|palangka raya|jambi|aceh|banda aceh|bengkulu|kupang|jayapura|mataram|lombok|ambon|kendari|palu|gorontalo|ternate|sorong|purwokerto|tasikmalaya|cirebon|sukabumi|serang|cilegon|brebes|tegal|salatiga|mojokerto|gresik|sidoarjo|pasuruan|jember|banyuwangi|kudus|magelang)\b/i;
+const INDONESIA_CODE = /^(?:remote\s*[-–—:/,(]?\s*)?IDN?(?:\s*[-–—:/,]?\s*remote)?\)?$/i;
+const AMBIGUOUS_INDONESIA = /\bidaho\b|\b(?:boise|meridian|nampa|idaho falls|pocatello|coeur d.alene|twin falls)\s*,\s*id\b|\bpapua[ -]new[ -]guinea\b/i;
+
+export function isIndonesiaLocation(location: string): boolean {
+  return !AMBIGUOUS_INDONESIA.test(location) && (JAKARTA_METRO.test(location) || INDONESIA_LOCATION.test(location) || INDONESIA_CODE.test(location.trim()));
+}
+
+export function jobInRegion(job: Pick<NormalizedJob, "location" | "remote">, region: JobRegion): boolean {
+  if (region === "remote") return !!job.remote;
+  const location = job.location ?? "";
+  if (JAKARTA_METRO.test(location)) return true;
+  return region === "indonesia" && isIndonesiaLocation(location);
+}
+
+export type SearchGeography = Pick<Job, "title" | "location" | "remote" | "description">;
+
+export function searchJobs(f: JobFilters = {}, allowed?: (job: SearchGeography) => boolean): { total: number; jobs: Job[] } {
   const d = getDb();
   const where: string[] = [];
   const args: any[] = [];
@@ -301,8 +342,15 @@ export function searchJobs(f: JobFilters = {}): { total: number; jobs: Job[] } {
     return { total: 0, jobs: [] }; // only stopwords / punctuation: matching everything would be wrong
   }
   if (!f.includeClosed) where.push("jobs.open = 1");
+  if (allowed) {
+    d.function("job_allowed_location", { deterministic: true }, (title, location, remote, description) =>
+      allowed({ title: String(title), location: String(location ?? ""), remote: Boolean(remote), description: String(description ?? "") }) ? 1 : 0);
+    where.push("job_allowed_location(jobs.title, jobs.location, jobs.remote, jobs.description)");
+  }
   if (f.company) { where.push("lower(jobs.company) LIKE ?"); args.push(`%${f.company.toLowerCase()}%`); }
   if (f.location) { where.push("lower(jobs.location) LIKE ?"); args.push(`%${f.location.toLowerCase()}%`); }
+  if (f.region === "remote") where.push("jobs.remote = 1");
+  else if (f.region) { where.push("job_in_region(jobs.location, jobs.remote, ?)"); args.push(f.region); }
   if (f.remote !== undefined) { where.push("jobs.remote = ?"); args.push(f.remote ? 1 : 0); }
   if (f.ats) { where.push("jobs.ats = ?"); args.push(f.ats); }
   if (f.postedWithinDays != null && Number.isFinite(f.postedWithinDays)) {
@@ -310,7 +358,13 @@ export function searchJobs(f: JobFilters = {}): { total: number; jobs: Job[] } {
     where.push("COALESCE(jobs.posted_at, jobs.first_seen) >= ?");
     args.push(new Date(Date.now() - days * 86400e3).toISOString());
   }
-  if (f.minSalary) { where.push("COALESCE(jobs.salary_max, jobs.salary_min) >= ?"); args.push(f.minSalary); }
+  if (f.minSalary) {
+    where.push(`(CASE jobs.salary_period
+      WHEN 'month' THEN COALESCE(jobs.salary_max, jobs.salary_min) * 12
+      WHEN 'hour' THEN NULL
+      ELSE COALESCE(jobs.salary_max, jobs.salary_min) END) >= ?`);
+    args.push(f.minSalary);
+  }
   const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const total = (d.prepare(`SELECT count(*) AS n FROM ${from} ${w}`).get(...args) as Row).n as number;
   const limit = Math.min(Math.max(Math.trunc(Number.isFinite(f.limit) ? f.limit! : 20), 1), 200);
@@ -368,6 +422,13 @@ function rowToApp(r: Row): Application {
 export function getApplication(jobId: string): Application | undefined {
   const r = getDb().prepare("SELECT * FROM applications WHERE job_id = ?").get(jobId) as Row | undefined;
   return r ? rowToApp(r) : undefined;
+}
+
+/** Atomically consume the reviewed code before a browser click, including across app processes. */
+export function consumeFillCode(jobId: string, code: string, dashboardApproval: boolean): boolean {
+  return getDb().prepare(`UPDATE applications SET confirmation_code = NULL, updated_at = ?
+    WHERE job_id = ? AND confirmation_code = ? AND (status = 'approved' OR (status = 'filled' AND ? = 0))`)
+    .run(now(), jobId, code, dashboardApproval ? 1 : 0).changes === 1;
 }
 
 /** Create or update; only the provided fields change. Logs a status event when status moves. */

@@ -51,6 +51,9 @@ test("opening an old DB adds desc_full, truncates long descriptions to snippets 
   assert.ok(j.description.length <= db.SNIPPET_CHARS + 3 && j.description.endsWith("..."));
   assert.ok(j.description.startsWith("Lead the platform migration. tailword0 tailword1"));
   assert.equal(j.title, "Engineer 3");
+  assert.equal(j.salaryPeriod, undefined);
+  assert.equal(j.language, undefined);
+  assert.equal(j.validThrough, undefined);
   assert.equal(db.getJob("greenhouse:old:short")!.description, "Short and whole.");
   assert.equal(db.getJob("greenhouse:old:short")!.descriptionComplete, true);
   assert.equal(db.getJob("smartrecruiters:old:sr")!.descriptionComplete, false); // stub: details.ts must fetch it

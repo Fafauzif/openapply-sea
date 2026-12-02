@@ -1,4 +1,4 @@
-import { addEvent, getApplication, getJob, kvGetJson, kvSetJson, listApplications, listEvents, setApplication } from "./db.js";
+import { addEvent, getApplication, getDb, getJob, kvGetJson, kvSetJson, listApplications, listEvents, setApplication } from "./db.js";
 import { isLever } from "./apply/detect.js";
 import type { Application, ApplicationEvent, ApplicationStatus, Job, StoredFill } from "./types.js";
 
@@ -55,6 +55,7 @@ export function updateStatus(jobId: string, status: ApplicationStatus, note?: st
   requireJob(jobId);
   const prev = getApplication(jobId);
   const patch: Partial<Application> = { status };
+  if (status !== prev?.status) patch.confirmationCode = undefined;
   if (status === "submitted" && !prev?.submittedAt) patch.submittedAt = new Date().toISOString();
   const notes = [note, status === "submitted" && leverWithoutProof(jobId, prev, note) ? LEVER_NO_PROOF : undefined].filter((n): n is string => !!n);
   const added: string[] = [];
@@ -75,19 +76,29 @@ export function updateStatus(jobId: string, status: ApplicationStatus, note?: st
  */
 export function approve(jobId: string, code: string | undefined): Application {
   requireJob(jobId);
-  const app = getApplication(jobId);
-  if (!app || app.status !== "filled") {
-    throw new Error(`Cannot approve ${jobId}: status is ${app ? `"${app.status}"` : "none"}, expected "filled".`);
-  }
-  if (!code || !app.confirmationCode || code.trim().toUpperCase() !== app.confirmationCode) {
-    throw new Error(`Cannot approve ${jobId}: the form was filled again since you looked. Review the latest fill and approve that one.`);
-  }
-  const blanks = currentFill(jobId, app)?.blanks ?? [];
-  if (blanks.length) throw new Error(`Cannot approve ${jobId}: required fields are blank on the form: ${blanks.join(", ")}`);
-  return setApplication(jobId, { status: "approved" });
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const app = getApplication(jobId);
+    if (!app || app.status !== "filled") {
+      throw new Error(`Cannot approve ${jobId}: status is ${app ? `"${app.status}"` : "none"}, expected "filled".`);
+    }
+    if (!code || !app.confirmationCode || code.trim().toUpperCase() !== app.confirmationCode) {
+      throw new Error(`Cannot approve ${jobId}: the form was filled again since you looked. Review the latest fill and approve that one.`);
+    }
+    const fill = currentFill(jobId, app);
+    if (!fill) throw new Error(`Cannot approve ${jobId}: the current fill receipt is missing. Review a new fill before approving.`);
+    if (fill.blanks.length) throw new Error(`Cannot approve ${jobId}: required fields are blank on the form: ${fill.blanks.join(", ")}`);
+    if (fill.failed.length) throw new Error(`Cannot approve ${jobId}: required fields could not be filled: ${fill.failed.join(", ")}`);
+    const next = setApplication(jobId, { status: "approved" });
+    kvSetJson(fillKey(jobId), { ...fill, approvedAt: new Date().toISOString() });
+    db.exec("COMMIT");
+    return next;
+  } catch (error) { db.exec("ROLLBACK"); throw error; }
 }
 
 const fillKey = (jobId: string) => `fill:${jobId}`;
+type ReviewedFill = StoredFill & { approvedAt?: string };
 
 /** Keep what a fill put on the form; each fill replaces the last. */
 export const saveFill = (jobId: string, fill: StoredFill): void => kvSetJson(fillKey(jobId), fill);
@@ -103,10 +114,10 @@ export function voidFill(jobId: string): void {
  * The stored fill, only while it is the one awaiting approval: status filled or approved with the same code.
  * Undefined for older fills that stored none, and once a re-fill or re-open voided the code.
  */
-export function currentFill(jobId: string, app = getApplication(jobId)): StoredFill | undefined {
+export function currentFill(jobId: string, app = getApplication(jobId)): ReviewedFill | undefined {
   if (!app?.confirmationCode || (app.status !== "filled" && app.status !== "approved")) return undefined;
-  const fill = kvGetJson<StoredFill>(fillKey(jobId));
-  return fill?.code === app.confirmationCode ? fill : undefined;
+  const fill = kvGetJson<ReviewedFill>(fillKey(jobId));
+  return fill?.code === app.confirmationCode && Array.isArray(fill.blanks) && Array.isArray(fill.failed) ? fill : undefined;
 }
 
 /** A readable one-liner for an event; stored details may be JSON. */

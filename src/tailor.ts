@@ -1,20 +1,23 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { commitmentPlace, suggest, lookup, similarity, toDate, MATCH_MIN, type MapContext } from "./apply/fieldmap.js";
 import { getJobFull } from "./details.js";
-import { addEvent, getApplication, getJob, listApplications, setApplication } from "./db.js";
+import { addEvent, getApplication, getJob, kvGet, listApplications, setApplication } from "./db.js";
 import { voidFill } from "./track.js";
 import { packDir, packPath, paths } from "./paths.js";
 import { exclusive } from "./lock.js";
+import { assertJobGeography } from "./match.js";
 import { htmlToPdf, texToPdf } from "./pdf.js";
 import { loadProfile, loadResume, loadResumeForLang, normalizeResume } from "./profile.js";
-import { formQuestions } from "./questions.js";
+import { applicationQuestionHints, formQuestions } from "./questions.js";
 import { coverLetterHtml } from "./render/cover.js";
 import { coverLetterTex } from "./render/cover-tex.js";
 import { resumeHtml } from "./render/resume.js";
 import { detectJobLanguage, truthCheck, voiceCheck } from "./truth.js";
 export { detectJobLanguage };
 import { isWhyUs, whyUsCheck } from "./whyus-check.js";
+import type { Run } from "./runs.js";
 import type { ApplicationPack, ApplicationStatus, DraftedAnswer, FormField, Job, Profile, Resume } from "./types.js";
 
 /** Sent or later: a new pack never moves these back to drafted, and dashboard edits are refused. */
@@ -40,7 +43,7 @@ const SEED = "TODO (you): answer this form question";
 
 /** What the form mapper can fill from the profile alone (no pack answers). */
 function profileCtx(job?: Job): MapContext {
-  return { profile: loadProfile(), resume: loadResume(), answers: {}, files: {}, coverLetter: "(the cover letter)", job };
+  return { profile: loadProfile(), resume: (job && loadResumeForLang(detectJobLanguage(job))) ?? loadResume(), answers: {}, files: {}, coverLetter: "(the cover letter)", job };
 }
 
 /**
@@ -78,13 +81,17 @@ export async function tailoringBrief(jobId: string): Promise<{
 }> {
   const job = await getJobFull(jobId);
   if (!job) throw new Error(`Unknown job: ${jobId}`);
+  const profile = loadProfile();
+  assertJobGeography(job, profile);
   const language = detectJobLanguage(job);
   const master = loadResumeForLang(language) ?? loadResume();
   if (!master) throw new Error("No master resume yet. Import one first (import_resume) or save_resume.");
-  const profile = loadProfile();
   const voiceSamples = (profile?.voiceSamples ?? []).map(s => trim(s.trim(), 1200)).filter(Boolean).slice(0, 4);
 
   const rules = [
+    language === "id"
+      ? 'Write the cover letter and free-text answers in natural Bahasa Indonesia. Use "Hormat saya," to close the letter. Keep company names and the exact wording of form questions and listed options.'
+      : 'Write the cover letter and free-text answers in English. Keep the exact wording of form questions and listed options.',
     "Never invent facts, numbers, employers, titles, schools, degrees, dates or skills. Use only what is in the master resume (and the user's own words).",
     "You may reorder, cut and rephrase bullets, and mirror the job description's wording where it is truthful. Keep every number exactly as in the master.",
     "Keep employer names, titles and date ranges as in the master. A shortened title is fine; a new one is not.",
@@ -114,22 +121,11 @@ export async function tailoringBrief(jobId: string): Promise<{
     return { question: f.label, required: f.required, type: f.type, options: needsAnswer ? f.options : undefined, willFill: s?.value, needsAnswer };
   });
 
-  const text = job.description.toLowerCase();
-  const questionsHint = real ? [] : [
-    `Why do you want to work at ${job.company}?`,
-    "Why are you a good fit for this role?",
-    "Are you legally authorized to work in the United States? (profile.workAuthorizedUS)",
-    "Will you now or in the future require visa sponsorship? (profile.needsSponsorship)",
-    "What are your salary expectations? (profile.salaryExpectation)",
-    "When can you start? / notice period (profile.noticePeriod)",
-    "Are you willing to relocate? (profile.willingToRelocate)",
-    "How did you hear about this role?",
-    "LinkedIn, GitHub and website URLs (profile)",
-    ...(/\bsponsor|visa\b/.test(text) ? ["The posting mentions visa or sponsorship terms: check the answer matches the profile."] : []),
-    ...Object.keys(profile?.savedAnswers ?? {}).map(q => `Saved answer available: ${q}`),
-  ];
-
-  const needsUserInput = [
+  const questionsHint = real ? [] : applicationQuestionHints(job, language, profile);
+  const needsUserInput = language === "id" ? [
+    `Mengapa ${job.company}? Sebutkan alasan yang sesuai dengan pengalaman Anda${profile?.story ? " (gunakan profile.story jika relevan)" : ""}.`,
+    "Pengalaman apa yang paling relevan dengan posisi ini? Sebutkan satu hal yang dapat diperiksa.",
+  ] : [
     `Why ${job.company}? One specific reason that is true for you${profile?.story ? " (profile.story exists: use it if it fits)" : ""}`,
     "Why you for this role? One proud, checkable thing you did that matches the posting",
   ];
@@ -192,11 +188,12 @@ export async function renderCoverLetter(text: string, profile: Profile | undefin
   const pdf = join(dir, "cover-letter.pdf");
   const warnings: string[] = [];
   let pages: number;
+  const lang = detectJobLanguage(job);
   try {
-    ({ pages } = await texToPdf(coverLetterTex(text, profile), pdf));
+    ({ pages } = await texToPdf(coverLetterTex(text, profile, lang), pdf));
   } catch (e) {
     warnings.push(`Cover letter rendered without LaTeX (${(e as Error).message}), so its font will not match a LaTeX resume`);
-    ({ pages } = await htmlToPdf(coverLetterHtml(text, profile, job), pdf));
+    ({ pages } = await htmlToPdf(coverLetterHtml(text, profile, job, lang), pdf));
   }
   if (pages > 1) warnings.push(`Cover letter renders at ${pages} pages; shorten it`);
   return { pdf, warnings };
@@ -209,18 +206,35 @@ export function savePack(
   return exclusive(jobId, () => savePackInner(jobId, input));
 }
 
+function selectedDraftResume(jobId: string) {
+  let run: Run | null;
+  try { run = JSON.parse(kvGet(`run:${jobId}`) ?? "null"); }
+  catch { return undefined; }
+  if (run?.kind !== "draft" || !run.explicitResume || !run.track || !run.pdf || !run.resumeSha256 ||
+    (run.state !== "queued" && run.state !== "running")) return undefined;
+  if (!run.pid) return undefined;
+  try { process.kill(run.pid, 0); }
+  catch { return undefined; }
+  const pdf = readFileSync(run.pdf);
+  if (createHash("sha256").update(pdf).digest("hex") !== run.resumeSha256) {
+    throw new Error(`The selected ${run.track} resume changed after drafting started. Start a new draft to use that file.`);
+  }
+  return { track: run.track, filename: basename(run.pdf), pdf };
+}
+
 async function savePackInner(
   jobId: string,
   input: { resume: Resume; coverLetter?: string; answers?: Record<string, string>; resumePdf?: string },
 ): Promise<ApplicationPack> {
   input = { ...input, resume: normalizeResume(input.resume) };
-  const job = getJob(jobId);
+  const job = await getJobFull(jobId);
   if (!job) throw new Error(`Unknown job: ${jobId}`);
+  const profile = loadProfile();
+  assertJobGeography(job, profile);
   const language = detectJobLanguage(job);
   const master = loadResumeForLang(language) ?? loadResume();
   if (!master) throw new Error("No master resume yet. Import one first.");
   const fieldsP = formQuestions(job); // never rejects; read while the PDFs render
-  const profile = loadProfile();
   const answers = input.answers ?? {};
 
   const warnings = checkPack(master, resumeSource(), input.resume, input.coverLetter, answers, job.company);
@@ -234,7 +248,12 @@ async function savePackInner(
 
   // The user's own finished PDF wins: upload it under its own filename, never re-render over it.
   let pages = 1;
-  if (input.resumePdf) {
+  const selectedResume = selectedDraftResume(jobId);
+  if (selectedResume) {
+    pack.resumePdf = join(dir, selectedResume.filename);
+    pack.resumeTrack = selectedResume.track;
+    writeFileSync(pack.resumePdf, selectedResume.pdf);
+  } else if (input.resumePdf) {
     if (!input.resumePdf.toLowerCase().endsWith(".pdf") || !existsSync(input.resumePdf)) throw new Error(`resume_pdf not found or not a PDF: ${input.resumePdf}`);
     pack.resumePdf = join(dir, basename(input.resumePdf));
     copyFileSync(input.resumePdf, pack.resumePdf);
@@ -264,7 +283,7 @@ async function savePackInner(
   const status = getApplication(jobId)?.status;
   // A filled (or approved) form no longer matches the saved pack: void it so the next step is a fresh fill.
   if (!status || !SENT.has(status)) setApplication(jobId, { status: "drafted", confirmationCode: undefined });
-  addEvent(jobId, "pack", `${warnings.length} warning(s), resume ${input.resumePdf ? "user PDF" : `${pages} page(s)`}${pack.coverLetterPdf ? ", cover letter" : ""}`);
+  addEvent(jobId, "pack", `${warnings.length} warning(s), resume ${selectedResume || input.resumePdf ? "user PDF" : `${pages} page(s)`}${pack.coverLetterPdf ? ", cover letter" : ""}`);
   return pack;
 }
 
@@ -346,7 +365,7 @@ export function updatePack(jobId: string, patch: PackPatch): Promise<Application
 }
 
 async function updatePackInner(jobId: string, patch: PackPatch): Promise<ApplicationPack> {
-  const job = getJob(jobId);
+  const job = await getJobFull(jobId);
   if (!job) throw new Error(`Unknown job: ${jobId}`);
   const prev = loadPack(jobId);
   if (!prev) throw new Error(`No pack for ${jobId}`);

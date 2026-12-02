@@ -32,7 +32,7 @@ function mock(pages: (offset: number, body: any) => unknown, detail: (url: strin
   globalThis.fetch = (async (input: any, init?: RequestInit) => {
     const url = String(input);
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    calls.push({ url, method: init?.method ?? "GET", body, at: Date.now() });
+    calls.push({ url, method: init?.method ?? "GET", body, at: performance.now() });
     const out = body ? pages(Number(body.offset), body) : detail(url);
     if (typeof out === "number") return new Response(JSON.stringify({ errorCode: "x", httpStatus: out }), { status: out });
     return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json" } });
@@ -163,18 +163,41 @@ test("fetchBoard: wrong site (404) and wrong host or tenant (422) are not-found,
   await assert.rejects(BOARD_SOURCES.workday!("not-a-workday-slug"), /workday slug/);
 });
 
-test("fetchBoard: a 429 is retried after a pause, requests are spaced by the politeness gap", async () => {
+test("fetchBoard: a 429 is retried after a pause", async () => {
   let n = 0;
   mock(offset => (offset === 0 && n++ === 0 ? 429 : twoPages(40)(offset)));
   const jobs = await BOARD_SOURCES.workday!(SLUG);
   assert.equal(jobs.length, 40);
   assert.equal(calls.length, 3);
+});
 
+test("fetchBoard: concurrent requests preserve the gap after delayed dispatch and an early timer wake", async t => {
   process.env.OPENAPPLY_WORKDAY_GAP_MS = "60";
   mock(twoPages(40));
-  await Promise.all([BOARD_SOURCES.workday!(SLUG), BOARD_SOURCES.workday!(SLUG)]); // two boards in one sync share the gate
-  const at = calls.map(c => c.at).sort((a, b) => a - b);
-  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 50, `gap ${at[i] - at[i - 1]}ms`);
+  let now = performance.now() + 100;
+  let earlyWake = true;
+  const realTimeout = globalThis.setTimeout;
+  const mockedFetch = globalThis.fetch;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(globalThis, "fetch", (...args: Parameters<typeof fetch>) => {
+    if (!calls.length) now += 35; // Pause between the enqueue-side timestamp and dispatch.
+    return mockedFetch(...args);
+  });
+  t.mock.method(globalThis, "setTimeout", (fn: () => void, ms = 0) => {
+    const elapsed = earlyWake ? Math.max(1, ms - 16) : ms;
+    earlyWake = false;
+    return realTimeout(() => { now += elapsed; fn(); }, 0);
+  });
+  try {
+    await Promise.all([BOARD_SOURCES.workday!(SLUG), BOARD_SOURCES.workday!(SLUG)]);
+  } finally {
+    t.mock.restoreAll();
+  }
+  assert.equal(calls.length, 4);
+  for (let i = 1; i < calls.length; i++) {
+    const gap = calls[i].at - calls[i - 1].at;
+    assert.ok(gap >= 60, `gap ${gap}ms`);
+  }
 });
 
 test("sync: a Workday board takes the board entry's company name and closes postings that left", async () => {
@@ -259,6 +282,10 @@ test("bundled data/boards.json: every Workday entry loads with the curated compa
 });
 
 test("discoverCompany: a Workday career-site URL costs one request; the curated company name, never the tenant label", async () => {
+  writeFileSync(join(process.env.OPENAPPLY_HOME!, "boards.json"), JSON.stringify({ workday: [
+    { slug: SLUG, company: "NVIDIA" },
+    { slug: "pwc.wd3/Global_Campus_Careers", company: "PwC / Strategy&" },
+  ] }));
   mock(twoPages(40));
   const hits = await discoverCompany("https://pwc.wd3.myworkdayjobs.com/Global_Campus_Careers");
   assert.deepEqual(hits.map(h => [h.ats, h.slug, h.company, h.jobCount]), [["workday", "pwc.wd3/Global_Campus_Careers", "PwC / Strategy&", 40]]);

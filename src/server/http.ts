@@ -1,20 +1,25 @@
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { existsSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { getJobFull } from "../details.js";
-import { getApplication, getJob, jobStats, kvGet, kvSet, listApplications, listEvents, searchJobs } from "../db.js";
+import { addEvent, getApplication, getJob, jobStats, kvGet, kvSet, listApplications, listEvents } from "../db.js";
+import { assertJobGeography, searchEligibleJobs } from "../match.js";
 import { packPath, paths, pkgRoot } from "../paths.js";
 import { approve, currentFill, describeEvent, pipeline, saveJob, updateStatus, voidFill } from "../track.js";
-import { getRun, startDraft, startFill, startSubmit, startWhyUs, type RunDeps } from "../runs.js";
+import { getRun, startDraft, startFill, startSubmit, startWhyUs, type Run, type RunDeps } from "../runs.js";
 import { whyUsQuestions } from "../whyus-check.js";
 import { exclusive } from "../lock.js";
 import { autoSyncRunning } from "../autosync.js";
-import { packTodos } from "../tailor.js";
+import { loadPack, packTodos } from "../tailor.js";
+import { configuredResume, resumeFileAvailable } from "../resume-track.js";
 import { appliedRows, assertNotDuplicate, DuplicateApplicationError, priorFields } from "../prior.js";
 import { companyWebsite } from "../website.js";
-import type { ApplicationStatus, Job, JobFilters } from "../types.js";
+import { voiceCheck } from "../truth.js";
+import type { LogOutreachInput, OutreachRow } from "../outreach.js";
+import type { ApplicationEvent, ApplicationPack, ApplicationStatus, Job, JobFilters, MatchResult, Profile, StoredFill } from "../types.js";
 
 export interface ServerOptions {
   /** Static dashboard directory (default: <pkgRoot>/ui). */
@@ -75,10 +80,89 @@ function num(q: URLSearchParams, key: string): number | undefined {
 }
 
 /** RFC 6266: an ASCII-safe filename plus the exact name as RFC 5987 UTF-8, so any name is a valid header. */
-function contentDisposition(name: string): string {
+export function contentDisposition(name: string): string {
   const ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
   const utf8 = encodeURIComponent(name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `inline; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+}
+
+function locationFilters(q: URLSearchParams): Pick<JobFilters, "location" | "region" | "remote"> {
+  const region = q.get("region")?.trim().toLowerCase() || undefined;
+  if (region !== undefined && region !== "indonesia" && region !== "jakarta" && region !== "remote") {
+    throw new HttpError(400, "region must be Indonesia, Jakarta or Remote");
+  }
+  const remote = q.get("remote");
+  if (remote && !["0", "1", "true", "false"].includes(remote)) throw new HttpError(400, "remote must be true, false, 1 or 0");
+  return {
+    location: q.get("location")?.trim() || undefined,
+    region,
+    remote: remote ? remote === "1" || remote === "true" : undefined,
+  };
+}
+
+const factReviewKey = (jobId: string) => `pack:facts-checked:${jobId}`;
+
+/** Acknowledgement is tied to the exact pack seen in Review. Edits or redrafts require a fresh check. */
+function factReview(jobId: string, pack: ApplicationPack | undefined) {
+  if (!Array.isArray(pack?.warnings) || !pack.warnings.some(w => !/^voice:/i.test(w))) return undefined;
+  const token = createHash("sha256").update(JSON.stringify(pack)).digest("hex");
+  return { token, checked: kvGet(factReviewKey(jobId)) === token };
+}
+
+function batchIssues(pack: ApplicationPack | undefined, fill: StoredFill | undefined, run: Run | undefined): boolean {
+  return !pack || Boolean(packTodos(pack).length) || !fill || Boolean(fill.blanks.length || fill.failed.length)
+    || Boolean(run?.kind === "fill" && (run.state !== "done" || run.result?.warnings.length));
+}
+
+function requireEligibleJob(job: Job): void {
+  try { assertJobGeography(job); }
+  catch (e) { throw new HttpError(409, e instanceof Error ? e.message : String(e)); }
+}
+
+function newestScreenshot(events: ApplicationEvent[]): string | undefined {
+  // A fill that saved no screenshot must not show an older one.
+  const fill = events.findIndex(e => e.kind === "filled");
+  return events.slice(0, fill < 0 ? undefined : fill + 1)
+    .map(e => e.detail?.match(/[^\s"'/]+\.png/)?.[0])
+    .find(n => n && statSync(join(paths.screenshots, n), { throwIfNoEntry: false })?.size);
+}
+
+interface ReviewTicket { jobId: string; code: string }
+
+function reviewTickets(input: unknown): ReviewTicket[] {
+  if (!Array.isArray(input) || !input.length) throw new HttpError(400, "Select at least one application");
+  const ids = new Set();
+  for (const ticket of input) {
+    if (!ticket || typeof ticket !== "object" || typeof ticket.jobId !== "string" || !ticket.jobId
+      || typeof ticket.code !== "string" || !ticket.code || ids.has(ticket.jobId)) {
+      throw new HttpError(400, "Each selected application needs a unique jobId and its confirmation code");
+    }
+    ids.add(ticket.jobId);
+  }
+  return input;
+}
+
+function outreachDraft(body: Record<string, unknown>): LogOutreachInput {
+  const text = (key: string, max: number, required = false) => {
+    const value = body[key];
+    if (value === undefined && !required) return undefined;
+    if (typeof value !== "string" || value.length > max || (required && !value.trim())) {
+      throw new HttpError(400, `${key} must be ${required ? "nonempty " : ""}text of up to ${max} characters`);
+    }
+    return value.trim() || undefined;
+  };
+  const jobId = text("jobId", 500);
+  if (jobId && !getJob(jobId)) throw new HttpError(404, `Unknown job: ${jobId}`);
+  return {
+    company: text("company", 500, true)!,
+    person: text("person", 500, true)!,
+    channel: text("channel", 100, true)!,
+    role: text("role", 500),
+    contact: text("contact", 2000),
+    notes: text("notes", 20_000),
+    message: text("message", 20_000, true),
+    jobId,
+  };
 }
 
 /**
@@ -139,6 +223,29 @@ export async function startServer(
     return jobId => { const r = getRun(jobId); return (r?.kind === "submit" && (r.state === "queued" || r.state === "running")) || page(jobId); };
   }
 
+  async function approveTicket(jobId: string, code: string | undefined, requireHeld = false) {
+    return exclusive(jobId, async () => {
+      const job = getJob(jobId);
+      if (!job) throw new HttpError(404, `Unknown job: ${jobId}`);
+      requireEligibleJob(job);
+      const pack = loadPack(jobId);
+      const review = factReview(jobId, pack);
+      if (review && !review.checked) throw new HttpError(409, "Mark the current pack warnings checked before approving");
+      if (requireHeld) {
+        const fill = currentFill(jobId);
+        const run = getRun(jobId);
+        if (batchIssues(pack, fill, run)) {
+          throw new HttpError(409, "Review this application individually. Its fill or pack still needs attention.");
+        }
+        if (!(await holds())(jobId)) throw new HttpError(409, "The form is no longer open in this dashboard");
+      }
+      const app = approve(jobId, code);
+      const started = await startSubmit(jobId, opts.runDeps);
+      started?.settled.catch(() => {});
+      return { ...app, run: started?.run, held: started !== undefined };
+    });
+  }
+
   /** The fill browser's DevTools port answers (fills and held forms live there). One probe per 10 s at most. */
   let browserProbe: { at: number; result: Promise<{ up: boolean; port: number }> } | undefined;
   function fillBrowser(): Promise<{ up: boolean; port: number }> {
@@ -184,7 +291,22 @@ export async function startServer(
         const p = pipeline();
         const rows = appliedRows();
         const held = await holds();
-        return send(res, 200, { ...p, items: p.items.map(a => ({ ...a, run: getRun(a.jobId), held: held(a.jobId), ...(a.job ? priorFields(a.job, rows) : {}) })) });
+        return send(res, 200, { ...p, items: p.items.map(a => {
+          const run = getRun(a.jobId);
+          const open = held(a.jobId);
+          let review;
+          if (q.get("review") === "1" && a.status === "filled") {
+            const pack = loadPack(a.jobId);
+            const checked = factReview(a.jobId, pack);
+            review = {
+              pack: pack ? { warnings: pack.warnings } : undefined,
+              factReview: checked,
+              screenshot: newestScreenshot(listEvents(a.jobId)),
+              batchReady: open && (!checked || checked.checked) && !batchIssues(pack, currentFill(a.jobId, a), run),
+            };
+          }
+          return { ...a, run, held: open, review, ...(a.job ? priorFields(a.job, rows) : {}) };
+        }) });
       }
       if (method === "GET" && b === "browser" && !c) return send(res, 200, await fillBrowser());
       // Every question the user still has to answer before a saved or drafted pack can be filled, one entry per
@@ -209,30 +331,28 @@ export async function startServer(
       // ---- jobs ----
       if (method === "GET" && b === "jobs" && !c) {
         const f: JobFilters = {
-          query: q.get("q") || undefined, location: q.get("location") || undefined,
-          company: q.get("company") || undefined, remote: q.get("remote") === "1" ? true : undefined,
+          query: q.get("q") || undefined, company: q.get("company") || undefined,
+          ...locationFilters(q),
           postedWithinDays: num(q, "days"), limit: num(q, "limit"), offset: num(q, "offset"),
         };
-        const r = searchJobs(f);
+        const r = searchEligibleJobs(f);
         const rows = appliedRows();
         return send(res, 200, { total: r.total, jobs: r.jobs.map(j => ({ ...trunc(j), ...priorFields(j, rows) })) });
       }
       if (b === "jobs" && c) {
-        if (!getJob(c)) throw new HttpError(404, `Unknown job: ${c}`);
+        const indexedJob = getJob(c);
+        if (!indexedJob) throw new HttpError(404, `Unknown job: ${c}`);
+        if (method === "POST" && (d === "draft" || d === "why-us" || d === "fill")) requireEligibleJob(indexedJob);
         if (method === "GET" && !d) {
           const job = (await getJobFull(c))!; // the full posting text, fetched once and kept
           let pack: unknown;
           try { pack = (await fn("tailor", "loadPack"))(c); } catch { /* no pack module yet */ }
           const events = listEvents(c);
-          // Newest screenshot no older than the latest fill, so a fill that saved none never shows an earlier one.
-          const fill = events.findIndex(e => e.kind === "filled");
-          const shot = events.slice(0, fill < 0 ? undefined : fill + 1)
-            .map(e => e.detail?.match(/[^\s"'/]+\.png/)?.[0])
-            .find(n => n && statSync(join(paths.screenshots, n), { throwIfNoEntry: false })?.size);
+          const shot = newestScreenshot(events);
           // What the latest fill put on the form and left blank, only while that fill is the one awaiting approval.
           const application = getApplication(c);
           const { code: _code, ...form } = currentFill(c, application) ?? {};
-          return send(res, 200, { job, application, pack, whyUs: whyUsQuestions((pack as { answers?: Record<string, string> } | undefined)?.answers, job.company), events: events.map(e => ({ ...e, text: describeEvent(e) })), screenshot: shot, run: getRun(c), held: (await holds())(c), fill: "filled" in form ? form : undefined, website: await companyWebsite(job), ...priorFields(job) });
+          return send(res, 200, { job, application, pack, factReview: factReview(c, pack as ApplicationPack | undefined), whyUs: whyUsQuestions((pack as { answers?: Record<string, string> } | undefined)?.answers, job.company), events: events.map(e => ({ ...e, text: describeEvent(e) })), screenshot: shot, run: getRun(c), held: (await holds())(c), fill: "filled" in form ? form : undefined, website: await companyWebsite(job), ...priorFields(job) });
         }
         if (method === "POST" && d === "save") {
           const body = await readBody(req);
@@ -254,8 +374,22 @@ export async function startServer(
         // Draft runs a background `claude -p`; fill runs the form filler in-process. Neither submits: approve does.
         // The same role already submitted under another job id answers 409 unless the body carries force:true.
         if (method === "POST" && d === "draft") {
-          assertNotDuplicate(c, (await readBody(req)).force === true);
-          return send(res, 202, { run: startDraft(c, opts.runDeps) });
+          const body = await readBody(req);
+          assertNotDuplicate(c, body.force === true);
+          if (body.resumeTrack === undefined) return send(res, 202, { run: startDraft(c, opts.runDeps) });
+          if (typeof body.resumeTrack !== "string" || !body.resumeTrack) throw new HttpError(400, "resumeTrack must name a configured track");
+          const load = await fn<() => Profile | undefined>("profile", "loadProfile");
+          const run = await exclusive(c, async () => {
+            const status = getApplication(c)?.status;
+            if (status && status !== "saved" && status !== "drafted") {
+              throw new HttpError(409, "Choose a track before filling the form. Reopen the draft before changing a held fill.");
+            }
+            const picked = configuredResume(load(), body.resumeTrack);
+            if (!picked) throw new HttpError(400, "Unknown resume track");
+            if (!resumeFileAvailable(picked.pdf)) throw new HttpError(409, "The chosen resume PDF is unavailable");
+            return startDraft(c, opts.runDeps, picked.track);
+          });
+          return send(res, 202, { run });
         }
         // Draft the pack's why-us answers (or one, by question) in a background `claude -p`; they land as drafts to review.
         if (method === "POST" && d === "why-us") {
@@ -311,29 +445,69 @@ export async function startServer(
         }
         if (method === "POST" && d === "approve") {
           const body = await readBody(req);
-          const app = approve(c, typeof body.code === "string" ? body.code : undefined);
           // A form this dashboard filled is still open here: the approval is the user's yes, so press Submit now.
           // held:false means no submit started here: only an agent holding the form in its own process can submit it.
-          const started = await startSubmit(c, opts.runDeps);
-          started?.settled.catch(() => {});
-          return send(res, 200, { ...app, run: started?.run, held: started !== undefined });
+          return send(res, 200, await approveTicket(c, typeof body.code === "string" ? body.code : undefined));
         }
+        if (method === "POST" && d === "facts-checked") {
+          const { token } = await readBody(req);
+          const review = await exclusive(c, async () => {
+            const current = factReview(c, loadPack(c));
+            if (!current || token !== current.token) throw new HttpError(409, "The pack changed. Review the current warnings and try again.");
+            if (!current.checked) {
+              kvSet(factReviewKey(c), current.token);
+              addEvent(c, "pack", "Pack warnings checked in the dashboard");
+            }
+            return { ...current, checked: true };
+          });
+          return send(res, 200, review);
+        }
+      }
+      if (method === "POST" && b === "review" && c === "approve" && !d) {
+        const { tickets } = await readBody(req);
+        const results = [];
+        for (const { jobId, code } of reviewTickets(tickets)) {
+          try {
+            const approval = await approveTicket(jobId, code, true);
+            results.push({ jobId, ok: true, held: approval.held, run: approval.run });
+          } catch (e) {
+            results.push({ jobId, ok: false, error: e instanceof Error ? e.message : String(e) });
+          }
+        }
+        return send(res, 200, { results });
       }
 
       // ---- matches ----
       if (method === "GET" && b === "matches" && !c) {
-        const listMatches = await fn<(o: object) => any[]>("match", "listMatches");
-        const r = listMatches({ limit: num(q, "limit"), postedWithinDays: num(q, "days"), query: q.get("q") || undefined });
+        const listMatches = await fn<(o: JobFilters) => MatchResult[]>("match", "listMatches");
+        const r = listMatches({ limit: num(q, "limit"), postedWithinDays: num(q, "days"), query: q.get("q") || undefined, ...locationFilters(q) });
         const rows = appliedRows();
         return send(res, 200, r.map(m => ({ ...m, job: trunc(m.job), ...priorFields(m.job, rows) })));
       }
 
       // ---- profile ----
+      if (method === "GET" && b === "profile" && c === "resume-tracks" && d && segs.length === 4) {
+        const load = await fn<() => Profile | undefined>("profile", "loadProfile");
+        const picked = configuredResume(load(), d);
+        if (!picked || !resumeFileAvailable(picked.pdf)) throw new HttpError(404, "Resume PDF not found");
+        const pdf = await readFile(picked.pdf).catch(() => { throw new HttpError(404, "Resume PDF not found"); });
+        if (!pdf.subarray(0, 1024).includes(Buffer.from("%PDF-"))) throw new HttpError(415, "The configured file is not a PDF");
+        res.writeHead(200, { "content-type": "application/pdf", "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff", "cross-origin-resource-policy": "same-origin",
+          "content-disposition": contentDisposition(basename(picked.pdf)) });
+        res.end(pdf);
+        return;
+      }
       if (b === "profile" && !c) {
         if (method === "GET") {
           const m = await mod("profile");
           if (typeof m.loadProfile !== "function") throw notReady();
-          return send(res, 200, { profile: m.loadProfile() ?? null, resume: m.loadResume?.() ?? null, status: m.profileStatus?.() ?? null });
+          const profile: Profile | null = m.loadProfile() ?? null;
+          const resumeTracks = Object.keys(profile?.resumes ?? {}).flatMap(track => {
+            const picked = configuredResume(profile ?? undefined, track);
+            return picked ? [{ track, filename: basename(picked.pdf), available: resumeFileAvailable(picked.pdf) }] : [];
+          });
+          return send(res, 200, { profile, resume: m.loadResume?.() ?? null, status: m.profileStatus?.() ?? null, resumeTracks });
         }
         if (method === "PUT") {
           const body = await readBody(req);
@@ -361,7 +535,20 @@ export async function startServer(
         }
       }
       // ---- outreach + intel ----
-      if (method === "GET" && b === "outreach" && !c) return send(res, 200, (await fn("outreach", "listOutreach"))());
+      if (b === "outreach" && !c) {
+        if (method === "GET") {
+          const items = (await fn<() => OutreachRow[]>("outreach", "listOutreach"))();
+          return send(res, 200, items.map(o => o.status === "draft" && o.message
+            ? { ...o, warnings: voiceCheck(o.message, o.company) } : o));
+        }
+        if (method === "POST") {
+          const draft = outreachDraft(await readBody(req));
+          return send(res, 201, (await fn("outreach", "draftOutreach"))(draft));
+        }
+      }
+      if (method === "GET" && b === "outreach" && c === "targets" && !d) {
+        return send(res, 200, JSON.parse(await readFile(join(pkgRoot, "data", "outreach-targets.json"), "utf8")));
+      }
       if (method === "POST" && b === "outreach" && c && !d) {
         const body = await readBody(req);
         if (!/^\d+$/.test(c)) throw new HttpError(400, "Outreach id must be a number");

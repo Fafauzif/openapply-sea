@@ -146,3 +146,34 @@ test("relocation and office-day questions about a place take only a profile or s
   assert.equal(suggest(text("When can you start working with Umbrella?"), { ...ctx, profile: { ...profile, savedAnswers: { "When can you start": "1-2 weeks" } } })?.value, "1-2 weeks");
   assert.equal(suggest(yesNo(SF_OFFICE), { ...ctx, answers: { [SF_OFFICE]: "Yes" } })?.value, "Yes");
 });
+
+test("Indonesian application labels use the matching profile values and files", () => {
+  const ctx = {
+    profile: { firstName: "Ayu", lastName: "Putri", email: "ayu@example.com", phone: "+628123456789", location: "Depok",
+      salaryExpectation: "Rp 4 juta", academicAvailability: { gpa: "3.51", earliestStartNote: "2027-01-04" },
+      education: [{ school: "Universitas Indonesia", degree: "S1", discipline: "Sastra Inggris", endYear: 2028 }] },
+    answers: {}, files: { resume: "cv.pdf", cover: "cover.pdf" }, coverLetter: "Hormat saya, Ayu",
+  };
+  for (const [label, expected, type = "text"] of [
+    ["Nama Lengkap", "Ayu Putri"], ["Nama Depan", "Ayu"], ["Nama Belakang", "Putri"], ["Alamat Surel", "ayu@example.com"],
+    ["Nomor HP / Telepon / WhatsApp", "+628123456789"], ["Domisili / Kota", "Depok"], ["Pendidikan Terakhir", "S1"],
+    ["Universitas / Perguruan Tinggi", "Universitas Indonesia"], ["Jurusan", "Sastra Inggris"], ["IPK", "3.51"], ["Tahun Lulus", "2028"],
+    ["Ekspektasi Gaji", "Rp 4 juta"], ["Ketersediaan", "2027-01-04"], ["Tanggal Mulai", "2027-01-04", "date"],
+    ["Surat Lamaran", "Hormat saya, Ayu", "textarea"], ["Unggah Surat Lamaran", "cover.pdf", "file"], ["Unggah CV / Resume", "cv.pdf", "file"],
+  ] as const) assert.equal(suggest({ key: "field", label, type, required: true }, ctx)?.value, expected, label);
+});
+
+test("ordinary profile values do not answer long essay prompts", () => {
+  const ctx = { answers: {}, files: {}, profile: {
+    firstName: "Ayu", lastName: "Putri", email: "ayu@example.com", phone: "1234", salaryExpectation: "IDR 4 million",
+    noticePeriod: "2 weeks", academicAvailability: { gpa: "3.51", gpaScale: "4.00" },
+  } };
+  for (const label of [
+    "Tell us a story about your preferred name at work", "Describe how email changed your approach to communicating with clients",
+    "When did you last use a phone to solve a customer problem", "Explain how this opportunity fits into your desired salary and growth",
+    "Tell us how your GPA changed throughout your education", "Describe how your notice period affected a previous project handover",
+    "Jelaskan alasan ketersediaan Anda untuk jadwal yang berubah ubah", "Jelaskan cara ekspektasi gaji Anda berubah seiring tanggung jawab",
+  ]) {
+    for (const type of ["text", "textarea"] as const) assert.equal(suggest({ key: "field", label, type, required: true }, ctx), undefined, label);
+  }
+});

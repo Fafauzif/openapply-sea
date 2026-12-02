@@ -72,11 +72,12 @@ export function escapedHtmlToText(escaped: string): string {
 }
 
 const REMOTE_LOC = /\b(remote|anywhere|work from home|wfh|distributed|worldwide)\b/i;
+const REGIONAL_HOME_BASED = /^\s*home[- ]based\s*[-–—:]\s*(?:apac|asia[- ]pacific|southeast asia|asean|sea|indonesia)\b/i;
 const REMOTE_TEXT = /\b(fully remote|100% remote|remote[- ]first|remote[- ]friendly|work(?:ing)? remotely|remote position|remote role|this is a remote)\b/i;
 
 export function detectRemote(location: string, text = ""): boolean {
   if (/\bhybrid\b/i.test(location) && !/\bremote\b.*\bremote\b/i.test(location)) return false;
-  if (REMOTE_LOC.test(location)) return true;
+  if (REMOTE_LOC.test(location) || REGIONAL_HOME_BASED.test(location)) return true;
   if (/\b(not|non)[- ]remote\b/i.test(text)) return false;
   return REMOTE_TEXT.test(text.slice(0, 4000));
 }

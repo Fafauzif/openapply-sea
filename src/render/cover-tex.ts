@@ -32,13 +32,13 @@ const shown = (l: string) => l.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/
 const link = (url: string, text: string) => `\\href{${texUrl(url)}}{${texEsc(text)}}`;
 
 /** Cover letter as a LaTeX document: templates/cover-letter.tex (the sb2nov resume preamble) filled from the profile and text. */
-export function coverLetterTex(text: string, profile: Profile | undefined): string {
+export function coverLetterTex(text: string, profile: Profile | undefined, lang: "en" | "id" = "en"): string {
   // compose accents ("Café" pasted as e + U+0301 from macOS) before escaping, so they extract as one letter and a
   // singleton like U+1FEF (to `) is escaped too; a glyph the font lacks (emoji, CJK, ✓) is refused by texToPdf
   // from the engine's own missing-character report
   const nfc = <T>(v: T) => (typeof v === "string" ? v.normalize("NFC") : v) as T;
   profile = profile && Object.fromEntries(Object.entries(profile).map(([k, v]) => [k, nfc(v)])) as Profile;
-  const { name, paras, sig, date } = letterParts(nfc(text), profile);
+  const { name, paras, sig, date } = letterParts(nfc(text), profile, lang);
   // same contact order as the resume header: email, profiles, phone, location
   const contact = profile ? [
     profile.email && link(`mailto:${profile.email}`, profile.email),
@@ -49,6 +49,10 @@ export function coverLetterTex(text: string, profile: Profile | undefined): stri
   // \newline, not \\, which would take a next line starting with [ or * as its own argument
   const block = (lines: string[]) => lines.map(l => texEsc(l.trim())).filter(Boolean).join("\\newline\n");
   const body = [...paras.map(p => block(p.split("\n"))), ...(sig.length ? [block(sig)] : [])].join("\n\n");
-  const slots: Record<string, string> = { NAME: texEsc(name), CONTACT: contact, DATE: texEsc(date), BODY: body };
-  return readFileSync(join(pkgRoot, "templates", "cover-letter.tex"), "utf8").replace(/<<(NAME|CONTACT|DATE|BODY)>>/g, (_, k) => slots[k]);
+  const slots: Record<string, string> = {
+    BABEL: lang === "id" ? "\\babelprovide[main]{indonesian}" : "",
+    NAME: texEsc(name), CONTACT: contact, DATE: texEsc(date), BODY: body,
+  };
+  return readFileSync(join(pkgRoot, "templates", "cover-letter.tex"), "utf8")
+    .replace(/\r\n/g, "\n").replace(/<<(BABEL|NAME|CONTACT|DATE|BODY)>>/g, (_, k) => slots[k]);
 }

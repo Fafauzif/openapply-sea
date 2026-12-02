@@ -11,7 +11,8 @@ Resume track: ${track} (${reason}); resume_pdf in step 3 is that track's PDF, do
 
 Steps:
 1. Call get_tailoring_brief and company_brief for this job id. Call get_profile if you need more.
-2. Write a cover letter (150 to 250 words) and the answers the form needs. When the brief has formQuestions (the real
+2. Write a cover letter (150 to 250 words) and the free-text answers in the brief's language (id for Bahasa Indonesia,
+   en for English). Keep the form's own question labels and choice options. When the brief has formQuestions (the real
    form), answer every question with needsAnswer true, keyed by its EXACT question text; skip the ones with willFill
    (OpenApply enters those from the profile) and leave optional ones out unless the profile makes the answer obvious.
    Choice questions: the answer is one of the listed options. Only when formQuestions is missing, answer the likely
@@ -52,7 +53,7 @@ ${question ? `Question: ${JSON.stringify(question)} (draft only this one)` : "Dr
 
 1. Call draft_why_us with job_id only. It returns the questions, companyFacts (the posting), evidence (the user's real work), avoid, examples and rules.
 2. For each question, find ONE specific thing in companyFacts.posting and ONE evidence item that truly connect. Write the answer by the rules.
-   If nothing connects honestly, save with no_link true and a short true stub instead of stretching.
+   Use the language from the brief. If nothing connects honestly, save with no_link true and a short true stub instead of stretching.
 3. Save it: draft_why_us with job_id, question (exact text), answer, and link ("<company fact> -> <evidence id>").
 4. If the save returns warnings about this answer, fix them and save again, at most twice.
 

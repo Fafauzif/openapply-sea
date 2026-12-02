@@ -51,7 +51,8 @@ async function main() {
       return;
     }
     case "search": {
-      const r = db.searchJobs({ query: rest.join(" "), limit: 25 });
+      const { searchEligibleJobs } = await import("./match.js");
+      const r = searchEligibleJobs({ query: rest.join(" "), limit: 25 });
       console.log(`${r.total} matches\n`);
       r.jobs.forEach(j => row(j));
       return;

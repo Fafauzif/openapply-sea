@@ -4,6 +4,7 @@ export type Ats =
   | "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "workday"
   /** SEA & enterprise ATSes and search/discovery aggregators. */
   | "successfactors" | "eightfold" | "breezyhr" | "kalibrr" | "glints" | "icims" | "yello" | "avature" | "exa" | "jsearch"
+  | "teamtailor" | "rippling" | "personio" | "gem" | "dealls" | "prosple" | "oracle"
   /** Aggregated feeds: the apply URL usually points elsewhere. */
   | "remoteok" | "remotive" | "arbeitnow" | "hn" | "himalayas" | "jobicy" | "other";
 
@@ -43,8 +44,13 @@ export interface NormalizedJob {
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;
+  /** Period for the posted amounts, when known. */
+  salaryPeriod?: "year" | "month" | "hour";
+  language?: "en" | "id";
   /** ISO 8601. */
   postedAt?: string;
+  /** Posting expiry, ISO 8601. */
+  validThrough?: string;
 }
 
 export interface Job extends NormalizedJob {
@@ -62,6 +68,7 @@ export interface JobFilters {
   company?: string;
   /** Substring match on location, case-insensitive. */
   location?: string;
+  region?: "indonesia" | "jakarta" | "remote";
   remote?: boolean;
   ats?: Ats;
   postedWithinDays?: number;
@@ -171,6 +178,8 @@ export interface ApplicationPack {
   /** Question text (as it appears on the form) -> answer. */
   answers: Record<string, string>;
   resumePdf?: string;
+  /** The configured track whose PDF was verified against this saved pack. */
+  resumeTrack?: string;
   coverLetterPdf?: string;
   /** Truth-guard findings; empty = clean. */
   warnings: string[];
@@ -232,6 +241,8 @@ export interface FormField {
   label: string;
   type: "text" | "email" | "tel" | "url" | "textarea" | "select" | "radio" | "checkbox" | "file" | "date" | "number" | "combobox" | "unknown";
   required: boolean;
+  /** A picker that accepts only a year and month, without a day. */
+  datePrecision?: "month";
   options?: string[];
   /** What the engine would put here from profile/pack, if it knows. */
   suggested?: string;
@@ -251,7 +262,7 @@ export interface FormInspection {
 
 export interface FillResult {
   jobId: string;
-  status?: "filled" | "login_required";
+  status?: "filled" | "login_required" | "needs_human";
   url?: string;
   message?: string;
   filled: Array<{ key: string; label: string; value: string }>;

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Synthetic Ashby application</title>
+<main class="ashby-application-form-container" id="form">
+  <h1>Application</h1>
+  <form id="candidate">
+    <div class="ashby-application-form-field-entry">
+      <label class="ashby-application-form-question-title _required">Have you completed a case competition?</label>
+      <div class="ashby-application-form-input-yesno">
+        <button id="yes" type="button" aria-pressed="false">Yes</button>
+        <button id="no" type="button" aria-pressed="false">No</button>
+      </div>
+    </div>
+    <div class="ashby-application-form-field-entry" id="follow-up" hidden>
+      <label class="ashby-application-form-question-title" for="case">What was your contribution to the case?</label>
+      <textarea id="case" required></textarea>
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="ashby-application-form-question-title" for="graduation">Expected Graduation Date</label>
+      <input id="graduation" placeholder="MM/YYYY" required pattern="(0[1-9]|1[0-2])/[0-9]{4}">
+    </div>
+    <div class="ashby-application-form-field-entry">
+      <label class="ashby-application-form-question-title" for="portfolio">Portfolio summary</label>
+      <input id="portfolio">
+    </div>
+    <button class="ashby-application-form-submit-button" type="submit">Submit Application</button>
+  </form>
+</main>
+<script>
+  window.fixtureSubmits = 0;
+  document.getElementById('candidate').addEventListener('submit', event => {
+    event.preventDefault();
+    window.fixtureSubmits++;
+  });
+  const yes = document.getElementById('yes');
+  const no = document.getElementById('no');
+  const follow = document.getElementById('follow-up');
+  if (new URLSearchParams(location.search).has('implicit')) {
+    document.getElementById('candidate').noValidate = true;
+    yes.removeAttribute('type');
+  }
+  for (const option of [yes, no]) option.addEventListener('click', () => {
+    yes.setAttribute('aria-pressed', String(option === yes));
+    no.setAttribute('aria-pressed', String(option === no));
+    setTimeout(() => { follow.hidden = option === no; }, 120);
+  });
+</script>
+</html>

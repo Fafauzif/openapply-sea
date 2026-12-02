@@ -2,8 +2,43 @@ import { execFileSync } from "node:child_process";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { ensureHome, paths } from "../paths.js";
 
+type ProfileHolder = { pid: number; orphan: boolean };
+
+function windowsProfileHolders(): ProfileHolder[] {
+  const query = String.raw`
+    $ErrorActionPreference = 'Stop'
+    $profilePath = [Regex]::Escape($env:OPENAPPLY_CIM_PROFILE)
+    $profileArgs = @(
+      ('\x22--user-data-dir=' + $profilePath + '\x22')
+      ('--user-data-dir=\x22' + $profilePath + '\x22')
+    )
+    if ($env:OPENAPPLY_CIM_PROFILE -notmatch '\s') { $profileArgs += '--user-data-dir=' + $profilePath }
+    $profileFlag = '(?i)(?:^|\s)(?:' + ($profileArgs -join '|') + ')(?:\s|$)'
+    $processes = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate,CommandLine
+    $running = @{}
+    foreach ($process in $processes) { $running[$process.ProcessId] = $process }
+    $holders = @(
+      foreach ($process in $processes) {
+        $argsLine = $process.CommandLine
+        if ($argsLine -notmatch $profileFlag -or $argsLine -match '(?:^|\s|\x22)--type=') { continue }
+        $parent = $running[$process.ParentProcessId]
+        $parentGone = -not $parent -or ($parent.CreationDate -gt $process.CreationDate)
+        @{ pid = $process.ProcessId; orphan = ($parentGone -and $argsLine -match '(?:^|\s|\x22)--remote-debugging-pipe(?:\s|\x22|$)') }
+      }
+    )
+    ConvertTo-Json -InputObject $holders -Compress
+  `;
+  try {
+    const json = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", query], {
+      env: { ...process.env, OPENAPPLY_CIM_PROFILE: paths.browserProfile }, encoding: "utf8", windowsHide: true, timeout: 5000,
+    });
+    return JSON.parse(json.trim());
+  } catch { return []; }
+}
+
 /** Main browser processes on our profile: { pid, orphan } where orphan means its OpenApply process is gone. */
-function profileHolders(): Array<{ pid: number; orphan: boolean }> {
+function profileHolders(): ProfileHolder[] {
+  if (process.platform === "win32") return windowsProfileHolders();
   let out = "";
   try { out = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }); } catch { return []; }
   return out.split("\n").flatMap(line => {
@@ -13,15 +48,29 @@ function profileHolders(): Array<{ pid: number; orphan: boolean }> {
   });
 }
 
+function terminateProfileHolder(pid: number): void {
+  try { process.kill(pid, "SIGTERM"); } catch {
+    if (process.platform === "win32") {
+      try { execFileSync("taskkill.exe", ["/PID", String(pid), "/F"], { stdio: "ignore", windowsHide: true, timeout: 5000 }); }
+      catch { /* already gone or inaccessible */ }
+    }
+  }
+}
+
 /**
  * A launch while another browser holds the profile hands off to it ("Opening in existing browser session") and
  * never connects. Quit a window a dead OpenApply process left behind, wait for one that is closing, and say so
  * plainly when another live process (e.g. an agent's MCP server) is using the profile.
  */
 async function freeProfile(): Promise<void> {
-  for (const h of profileHolders()) if (h.orphan) { try { process.kill(h.pid, "SIGTERM"); } catch { /* already gone */ } }
-  for (let i = 0; i < 60 && profileHolders().length; i++) await new Promise(r => setTimeout(r, 500));
-  const left = profileHolders();
+  let left = profileHolders();
+  if (!left.length) return;
+  for (const h of left) if (h.orphan) terminateProfileHolder(h.pid);
+  const waitUntil = Date.now() + 30_000;
+  while (left.length && Date.now() < waitUntil) {
+    await new Promise(r => setTimeout(r, 500));
+    left = profileHolders();
+  }
   if (left.length) throw new Error(`Another browser window is using the OpenApply profile (pid ${left.map(h => h.pid).join(", ")}). Close it (or the agent session that opened it), then fill again.`);
 }
 
@@ -197,7 +246,7 @@ export async function closeBrowser(): Promise<void> {
     const b = attached;
     attached = null;
     await b.close().catch(() => {});
-    for (const h of profileHolders()) { try { process.kill(h.pid, "SIGTERM"); } catch { /* already gone */ } }
+    for (const h of profileHolders()) terminateProfileHolder(h.pid);
     for (let i = 0; i < 30 && profileHolders().length; i++) await new Promise(r => setTimeout(r, 500));
     return;
   }

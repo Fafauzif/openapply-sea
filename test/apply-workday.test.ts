@@ -1,7 +1,7 @@
-import { test, after, before } from "node:test";
+import { test, after, afterEach, before } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,7 +12,7 @@ process.env.OPENAPPLY_ADAPTER = "workday";
 const db = await import("../src/db.js");
 const { paths, packDir } = await import("../src/paths.js");
 const engine = await import("../src/apply/engine.js");
-const { openPage } = await import("../src/apply/browser.js");
+const { closePage, openPage } = await import("../src/apply/browser.js");
 const { adapterFor, isQuickSubmitControl } = await import("../src/apply/detect.js");
 
 const PDF = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
@@ -98,6 +98,7 @@ before(async () => {
     if (path === "/workday/job") return res.end(LANDING_HTML);
     if (path === "/workday/login") return res.end(LOGIN_HTML);
     if (path === "/workday/apply") return res.end(APPLY_HTML);
+    if (path === "/workday/wizard") return res.end(wizardFixture);
     res.end("<!doctype html><title>blank</title>");
   });
   await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
@@ -233,4 +234,102 @@ test("Landing page with Apply button auto-clicks Apply and immediately pauses at
   assert.equal(res.status, "login_required");
   assert.match(res.url ?? "", /\/workday\/login$/);
   assert.ok(openPage(id), "browser page stays open at login screen");
+});
+
+const wizardFixture = readFileSync(new URL("./fixtures/ats/workday-wizard.html", import.meta.url), "utf8");
+const wizardJobs = new Set<string>();
+afterEach(async () => {
+  await Promise.all([...wizardJobs].map(closePage));
+  wizardJobs.clear();
+});
+
+function wizardJob(mode: string): string {
+  const id = `workday:acme.wd1/AcmeCareers:WIZARD_${mode}`;
+  wizardJobs.add(id);
+  const url = `${base}/workday/wizard?mode=${mode}`;
+  db.upsertJobs([{
+    id, ats: "workday", boardSlug: "acme.wd1/AcmeCareers", company: "Acme",
+    title: `Wizard role ${mode}`, location: "Jakarta", remote: false, description: "Fixture", url, applyUrl: url,
+  }]);
+  const dir = packDir(id);
+  writeFileSync(join(dir, "resume.pdf"), PDF);
+  writeFileSync(join(dir, "pack.json"), JSON.stringify({
+    jobId: id, resume: { name: "Test Person", contact: {}, experience: [], education: [] },
+    answers: {}, resumePdf: join(dir, "resume.pdf"), warnings: [], createdAt: new Date().toISOString(),
+  }));
+  return id;
+}
+
+test("Workday crosses same-URL steps and waits for approval at Review", async () => {
+  const id = wizardJob("happy");
+  const result = await engine.fillForm(id);
+  const page = openPage(id)!;
+  assert.equal(result.status, "filled", result.message);
+  assert.deepEqual(result.filled.map(x => x.label), ["First Name", "Email", "Last Name"]);
+  assert.equal(await page.getByRole("heading", { name: "Review" }).count(), 1);
+  assert.deepEqual(await page.evaluate("window.wizard"), {
+    advances: 2, submits: 0, quick: 0, data: { fname: "Test", email: "test@example.com", family: "Person" },
+  });
+  assert.match(result.confirmationCode, /^[A-Z2-9]{6}$/);
+  await assert.rejects(engine.submitForm(id), /no user approval/);
+  await page.locator("h1").evaluate(el => { el.textContent = "Other step"; });
+  await assert.rejects(engine.submitForm(id, result.confirmationCode), /step changed/);
+  assert.equal(engine.canSubmit(id), false);
+  assert.equal(await page.evaluate("window.wizard.submits"), 0);
+});
+
+test("Workday mid-wizard login remains open with prior fill details and no ticket", async () => {
+  const id = wizardJob("login");
+  const result = await engine.fillForm(id);
+  assert.equal(result.status, "login_required");
+  assert.deepEqual(result.filled.map(x => x.label), ["First Name", "Email"]);
+  assert.equal(result.confirmationCode, "");
+  assert.equal(await openPage(id)!.getByRole("heading", { name: "Masuk" }).count(), 1);
+  assert.equal(engine.canSubmit(id), false);
+});
+
+test("Workday submits the exact final review only with explicit approval against the local fixture", async () => {
+  const id = wizardJob("explicit");
+  const result = await engine.fillForm(id);
+  assert.match(result.confirmationCode, /^[A-Z2-9]{6}$/);
+  assert.equal(await openPage(id)!.evaluate("window.wizard.submits"), 0);
+  await assert.rejects(engine.submitForm(id, "WRONG1"), /no user approval/);
+  const first = engine.submitForm(id, result.confirmationCode);
+  const second = assert.rejects(engine.submitForm(id, result.confirmationCode), /already submitted/);
+  const submitted = await first;
+  await second;
+  assert.equal(submitted.outcome, "submitted", submitted.detail);
+  assert.equal(db.getApplication(id)?.status, "submitted");
+  assert.equal(db.getApplication(id)?.confirmationCode, undefined);
+});
+
+for (const [mode, advances, reason] of [
+  ["missing", 1, /required/i], ["disabled", 1, /required/i], ["invalid", 0, /valid/i], ["validation", 1, /valid/i],
+  ["nonprogress", 1, /did not advance/i], ["implicit", 0, /manual|ambiguous/i], ["ambiguous", 0, /ambiguous/i],
+  ["conflicting", 0, /manual|ambiguous/i], ["review-next", 2, /no clear next step/i], ["unknown-widget", 0, /required control/i],
+  ["captcha", 1, /captcha/i],
+] as const) {
+  test(`Workday pauses for ${mode} without an approval ticket`, async () => {
+    const id = wizardJob(mode);
+    const result = await engine.fillForm(id);
+    assert.equal(result.status, "needs_human");
+    assert.match(result.message ?? "", reason);
+    assert.equal(result.confirmationCode, "");
+    assert.equal(engine.canSubmit(id), false);
+    assert.equal(await openPage(id)!.evaluate("window.wizard.advances"), advances);
+    assert.equal(await openPage(id)!.evaluate("window.wizard.submits"), 0);
+    assert.equal(await openPage(id)!.evaluate("window.wizard.quick"), 0);
+  });
+}
+
+test("Workday resumes a paused step without losing preceding preview fields", async () => {
+  const id = wizardJob("resume");
+  const paused = await engine.fillForm(id);
+  assert.equal(paused.status, "needs_human");
+  assert.deepEqual(paused.blanks, ["Unique workplace credential"]);
+  const result = await engine.fillForm(id, { "Unique workplace credential": "Fixture credential" });
+  assert.equal(result.status, "filled", result.message);
+  assert.deepEqual(result.filled.map(f => f.label), ["First Name", "Email", "Last Name", "Unique workplace credential"]);
+  assert.equal(await openPage(id)!.evaluate("window.wizard.advances"), 2);
+  assert.equal(await openPage(id)!.evaluate("window.wizard.submits"), 0);
 });

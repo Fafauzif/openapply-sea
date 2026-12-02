@@ -14,7 +14,12 @@ export const workday: Adapter = makeAdapter({
     labelSel: 'label, [data-automation-id="formLabel"]',
     requiredSel: '[aria-required="true"], .required',
   },
-  submitSel: '[data-automation-id="bottom-navigation-next-button"], [data-automation-id="submitButton"], form button[type="submit"], form input[type="submit"], button:has-text("Submit")',
+  wizard: {
+    root: '[data-automation-id="applyFlowPage"], [data-automation-id="applyFlowContainer"]',
+    next: '[data-automation-id="bottom-navigation-next-button"]',
+  },
+  // Workday can reuse the Next ID on Review. The shared wizard requires an explicit submit label.
+  submitSel: '[data-automation-id="submitButton"], [data-automation-id="applyFlowPage"] button, [data-automation-id="applyFlowContainer"] button, form input[type="submit"]',
   successSel: '[data-automation-id="thankYouMessage"], [data-automation-id="applicationSubmitted"]',
   successText: /thank you for applying|application (has been |was )?(submitted|received)/i,
 });

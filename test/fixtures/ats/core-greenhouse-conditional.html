@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Synthetic Greenhouse application</title>
+<form id="application-form">
+  <h1>Application review</h1>
+  <fieldset class="phone-input">
+    <legend class="visually-hidden">Phone</legend>
+    <div class="phone-input__country">
+      <label class="label" for="country">Phone Country Code</label>
+      <select id="country" required>
+        <option value="">Select</option><option value="62">Indonesia +62</option><option value="65">Singapore +65</option>
+      </select>
+    </div>
+    <div class="phone-input__phone">
+      <label class="label" for="national">Phone</label>
+      <input id="national" type="tel" pattern="[0-9]{9,14}" required>
+    </div>
+  </fieldset>
+  <div class="field-wrapper">
+    <label class="label" for="referral">How did you hear about this job?</label>
+    <button id="referral" type="button" role="combobox" aria-controls="referral-options" aria-expanded="false" aria-required="true">Select</button>
+    <div id="referral-options" role="listbox" hidden>
+      <div role="option">University career center</div>
+      <div role="option">Company Website</div>
+    </div>
+  </div>
+  <div class="field-wrapper">
+    <label class="label"><input type="checkbox" id="consent">I agree to receive recruiting marketing emails</label>
+  </div>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  window.fixtureSubmits = 0;
+  document.getElementById('application-form').addEventListener('submit', event => {
+    event.preventDefault();
+    window.fixtureSubmits++;
+  });
+  const combo = document.getElementById('referral');
+  const options = document.getElementById('referral-options');
+  const show = open => { options.hidden = !open; combo.setAttribute('aria-expanded', String(open)); };
+  combo.addEventListener('click', () => show(options.hidden));
+  combo.addEventListener('keydown', event => { if (event.key === 'Escape') show(false); });
+  for (const option of options.children) option.addEventListener('click', () => {
+    combo.setAttribute('aria-valuetext', option.textContent);
+    combo.textContent = option.textContent;
+    show(false);
+  });
+  document.getElementById('consent').checked = new URLSearchParams(location.search).has('prechecked');
+</script>
+</html>

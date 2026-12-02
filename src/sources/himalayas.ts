@@ -1,6 +1,7 @@
 import type { NormalizedJob } from "../types.js";
 import { htmlToText, salaryFromDescription, salaryProps, toIso } from "../text.js";
 import { getJson, mapSafe, str } from "./http.js";
+import { structuredSalary } from "./salary.js";
 
 const PAGE = 20; // the API caps a page at 20 whatever limit asks for
 const MAX_PAGES = 10;
@@ -14,16 +15,15 @@ export async function fetchFeed(): Promise<NormalizedJob[]> {
       const url = str(j.applicationLink) || str(j.guid);
       const key = str(j.guid).replace(/^https?:\/\/himalayas\.app\/companies\//, "") || url;
       const description = htmlToText(str(j.description));
-      const salary = j.minSalary && /year|annual/i.test(str(j.salaryPeriod) || "annual")
-        ? { min: j.minSalary, max: j.maxSalary || undefined, currency: str(j.currency) || undefined }
-        : salaryFromDescription(description);
+      const salary = structuredSalary(j.minSalary, j.maxSalary, j.currency, str(j.salaryPeriod).trim() || "annual")
+        ?? salaryProps(salaryFromDescription(description));
       return {
         id: `himalayas:himalayas:${key}`, ats: "himalayas", boardSlug: "himalayas", company: str(j.companyName),
         title: str(j.title).trim(), remote: true,
         location: Array.isArray(j.locationRestrictions) && j.locationRestrictions.length
           ? j.locationRestrictions.map(str).join(", ") : "Worldwide",
         description, url, applyUrl: url, department: str(j.parentCategories?.[0] ?? j.categories?.[0]) || undefined,
-        employmentType: str(j.employmentType) || undefined, ...salaryProps(salary), postedAt: toIso(j.pubDate),
+        employmentType: str(j.employmentType) || undefined, ...salary, postedAt: toIso(j.pubDate),
       };
     }));
     if (items.length < PAGE) break;

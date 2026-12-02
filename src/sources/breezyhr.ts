@@ -3,7 +3,8 @@
  */
 import type { NormalizedJob } from "../types.js";
 import { detectRemote, titleCase, toIso } from "../text.js";
-import { expectArray, getJson, mapSafe, str } from "./http.js";
+import { expectArray, fetchText, getJson, mapSafe, str } from "./http.js";
+import { classBodies, parsePostingPage, type PostingDetails } from "./posting-page.js";
 
 function formatLoc(loc: any): string {
   if (!loc || typeof loc !== "object") return "";
@@ -44,4 +45,10 @@ export async function fetchBoard(slug: string): Promise<NormalizedJob[]> {
       postedAt: toIso(p.published_date),
     };
   });
+}
+
+/** The public posting page carries the description omitted from the /json feed. */
+export async function breezyPostingDetails(url: string): Promise<PostingDetails | undefined> {
+  const html = await fetchText(url);
+  return parsePostingPage(html, () => classBodies(html, "description").next().value ?? "");
 }

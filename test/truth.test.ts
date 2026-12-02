@@ -46,6 +46,29 @@ test("flags invented numbers, employers, titles, dates, schools, skills", () => 
   assert.ok(!w.some(x => x.includes('"38%"')));
 });
 
+test("flags a changed email, invented date precision and qualified or rounded counts", () => {
+  const m = clone();
+  m.contact.email = "verified@example.com";
+  m.experience[0].start = "August 2028";
+  m.experience[0].end = "2028-12-16";
+  m.experience[0].bullets = ["Interviewed 10 people", "Collected 4,873+ responses"];
+  const t = structuredClone(m);
+  t.contact.email = "other@example.com";
+  t.experience[0].start = "16 Agustus 2028";
+  t.experience[0].end = "17 December 2028";
+  t.experience[0].bullets = ["Interviewed 10+ people", "Collected 4,873 responses"];
+  const warnings = truthCheck(m, "", t);
+  for (const claim of ["other@example.com", "16 Agustus 2028", "17 December 2028", '"10+"', '"4,873"']) {
+    assert.ok(warnings.some(warning => warning.includes(claim)), warnings.join("\n"));
+  }
+  const equivalent = structuredClone(m);
+  equivalent.experience[0].start = "2028";
+  equivalent.experience[0].end = "16 Desember 2028";
+  assert.deepEqual(truthCheck(m, "", equivalent), []);
+  equivalent.experience[0].end = "Desember 2028";
+  assert.deepEqual(truthCheck(m, "", equivalent), []);
+});
+
 test("a number the question itself asks about is not a new number in the answer", () => {
   const w = truthCheck(master, source, clone(), undefined, {
     "This is a 5-days in office role. Does that fit?": "Yes, 5 days works",

@@ -50,7 +50,10 @@ test("approve only a filled form, with the code the user saw", async () => {
   db.setApplication(j3, { status: "filled", confirmationCode: "ABC234" }); // what a fill leaves behind
   assert.throws(() => track.approve(j3, "OLD999"), /filled again/);       // stale code from an earlier fill
   assert.throws(() => track.approve(j3, undefined), /filled again/);
+  assert.throws(() => track.approve(j3, "ABC234"), /current fill receipt is missing/);
+  track.saveFill(j3, { at: new Date().toISOString(), code: "ABC234", filled: [], blanks: [], failed: [] });
   assert.equal(track.approve(j3, "abc234").status, "approved");
+  assert.ok(track.currentFill(j3)?.approvedAt);
   assert.throws(() => track.approve(j3, "ABC234"), /status is "approved"/);
 });
 
@@ -65,14 +68,28 @@ test("approve refuses while the stored fill has required blanks; a stale fill do
   assert.throws(() => track.approve(id, "BLK234"), /Cannot approve greenhouse:acme:2: required fields are blank on the form: Country, SQL, APIs or scripting\?/);
   db.setApplication(id, { status: "filled", confirmationCode: "NEW234" }); // filled again, nothing stored for it
   assert.equal(track.currentFill(id), undefined);
+  assert.throws(() => track.approve(id, "NEW234"), /current fill receipt is missing/);
   fill("NEW234", []);
   assert.equal(track.approve(id, "NEW234").status, "approved");
   assert.deepEqual(track.currentFill(id)?.blanks, []);
   db.setApplication(id, { status: "filled", confirmationCode: "FLD234" }); // answered, but the filler could not enter it
   track.saveFill(id, { at: new Date().toISOString(), code: "FLD234", filled: [], blanks: [], failed: ["Location"] });
-  assert.equal(track.approve(id, "FLD234").status, "approved"); // the user finishes it by hand in the open window
+  assert.throws(() => track.approve(id, "FLD234"), /required fields could not be filled: Location/);
   db.setApplication(id, { status: "interview" }); // back where the pipeline test expects it
   assert.equal(track.currentFill(id), undefined);
+});
+
+test("a manual status change retires the existing approval instead of reactivating it on return to filled", () => {
+  const id = "greenhouse:acme:2";
+  track.saveFill(id, { at: new Date().toISOString(), code: "STA234", filled: [], blanks: [], failed: [] });
+  db.setApplication(id, { status: "filled", confirmationCode: "STA234" });
+  track.approve(id, "STA234");
+  track.updateStatus(id, "drafted");
+  track.updateStatus(id, "filled");
+  assert.equal(track.currentFill(id), undefined);
+  assert.equal(db.getApplication(id)?.confirmationCode, undefined);
+  assert.throws(() => track.approve(id, "STA234"), /filled again/);
+  db.setApplication(id, { status: "interview" });
 });
 
 test("pipeline counts every status", () => {

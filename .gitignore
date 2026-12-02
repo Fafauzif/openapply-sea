@@ -9,3 +9,5 @@ scripts/seed-candidates/local-slugs.json
 /STATE.md
 /strategy/*.json
 !/strategy/example.json
+/seed/
+*.zip

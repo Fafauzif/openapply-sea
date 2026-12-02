@@ -1,6 +1,7 @@
 import type { NormalizedJob } from "../types.js";
 import { htmlToText, htmlSnippet, truncateWords, LIST_CHARS, detectRemote, salaryFromDescription, salaryProps, toIso, titleCase } from "../text.js";
 import { expectArray, getJson, mapSafe, NotFoundError, str } from "./http.js";
+import { structuredSalary } from "./salary.js";
 
 const HOSTS = ["https://api.lever.co", "https://api.eu.lever.co"];
 
@@ -33,16 +34,15 @@ export async function fetchBoard(slug: string): Promise<NormalizedJob[]> {
     const location = str(cats.location) || (Array.isArray(cats.allLocations) ? cats.allLocations.join("; ") : "");
     const description = leverText(j, LIST_CHARS);
     const sr = j.salaryRange;
-    const salary = sr && /year/i.test(str(sr.interval)) && sr.min
-      ? { min: sr.min, max: sr.max, currency: str(sr.currency) || undefined }
-      : salaryFromDescription(description);
+    const salary = structuredSalary(sr?.min, sr?.max, sr?.currency, sr?.interval)
+      ?? salaryProps(salaryFromDescription(description));
     return {
       id: `lever:${slug}:${j.id}`, ats: "lever", boardSlug: slug, company: titleCase(slug),
       title: str(j.text).trim(), location,
       remote: str(j.workplaceType) === "remote" || detectRemote(location, description),
       description, url: str(j.hostedUrl), applyUrl: str(j.applyUrl) || `${str(j.hostedUrl)}/apply`,
       department: str(cats.team) || undefined, employmentType: str(cats.commitment) || undefined,
-      ...salaryProps(salary), postedAt: toIso(j.createdAt),
+      ...salary, postedAt: toIso(j.createdAt),
     };
   });
 }

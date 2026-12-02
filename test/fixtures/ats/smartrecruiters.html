@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Apply | SmartRecruiters</title></head>
+<body>
+<main>
+  <h1>Apply for Strategy Intern</h1>
+  <form id="application-form" data-testid="application-form" method="post" action="/candidate">
+    <div data-testid="form-field">
+      <label for="first_name">First Name *</label><input id="first_name" name="firstName" required>
+    </div>
+    <div data-testid="form-field">
+      <label for="last_name">Last Name *</label><input id="last_name" name="lastName" required>
+    </div>
+    <div data-testid="form-field">
+      <label for="candidate_email">Email *</label><input id="candidate_email" type="email" name="email" required>
+    </div>
+    <div data-testid="form-field">
+      <label for="candidateCity">City *</label>
+      <input id="candidateCity" name="city" role="combobox" aria-autocomplete="list"
+        aria-controls="city.status candidate:city.results[0]" aria-expanded="false" required>
+      <small id="city.status" aria-live="polite"></small>
+    </div>
+    <div data-testid="resume-dropzone" data-dropzone role="button" aria-label="Upload Resume">
+      <input type="file" id="attachmentResume" accept=".pdf" name="resume" required hidden>
+      <span>Upload or drop a PDF</span>
+    </div>
+    <fieldset>
+      <legend>Work authorization *</legend>
+      <input id="auth:choice.yes[0]" style="display:none" type="radio" name="work-auth" value="yes" required>
+      <label for="auth:choice.yes[0]">Yes</label>
+      <input id="auth:choice.no[1]" style="display:none" type="radio" name="work-auth" value="no">
+      <label for="auth:choice.no[1]">No</label>
+    </fieldset>
+    <button type="button" data-testid="application-next">Continue</button>
+    <button type="button" data-testid="application-submit" hidden>Submit Application</button>
+  </form>
+  <div id="candidate:city.results[0]" role="listbox" hidden>
+    <div role="option">Jakarta</div><div role="option">Singapore</div>
+  </div>
+</main>
+<script>
+  const city = document.querySelector("#candidateCity");
+  const results = document.getElementById("candidate:city.results[0]");
+  const open = () => { results.hidden = false; city.setAttribute("aria-expanded", "true"); };
+  const close = () => { results.hidden = true; city.setAttribute("aria-expanded", "false"); };
+  city.addEventListener("click", open);
+  city.addEventListener("input", open);
+  city.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  results.addEventListener("click", event => { city.value = event.target.textContent; close(); });
+  document.querySelector('[data-testid="application-next"]').addEventListener("click", event => {
+    document.querySelector("h1").textContent = "Review";
+    event.currentTarget.hidden = true;
+    document.querySelector('[data-testid="application-submit"]').hidden = false;
+  });
+</script>
+</body>
+</html>

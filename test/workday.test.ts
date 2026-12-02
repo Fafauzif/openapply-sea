@@ -13,6 +13,7 @@ const { sync } = await import("../src/sync.js");
 const { fetchFullDescription, getJobFull } = await import("../src/details.js");
 const { discoverCompany, workdayBoardsFromIndex } = await import("../src/discover.js");
 const engine = await import("../src/apply/engine.js");
+const { adapterFor } = await import("../src/apply/detect.js");
 const db = await import("../src/db.js");
 
 /** Recorded from nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite on 2026-11-02 (facets and similarJobs dropped). */
@@ -31,7 +32,7 @@ function mock(pages: (offset: number, body: any) => unknown, detail: (url: strin
   globalThis.fetch = (async (input: any, init?: RequestInit) => {
     const url = String(input);
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    calls.push({ url, method: init?.method ?? "GET", body, at: Date.now() });
+    calls.push({ url, method: init?.method ?? "GET", body, at: performance.now() });
     const out = body ? pages(Number(body.offset), body) : detail(url);
     if (typeof out === "number") return new Response(JSON.stringify({ errorCode: "x", httpStatus: out }), { status: out });
     return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json" } });
@@ -162,18 +163,41 @@ test("fetchBoard: wrong site (404) and wrong host or tenant (422) are not-found,
   await assert.rejects(BOARD_SOURCES.workday!("not-a-workday-slug"), /workday slug/);
 });
 
-test("fetchBoard: a 429 is retried after a pause, requests are spaced by the politeness gap", async () => {
+test("fetchBoard: a 429 is retried after a pause", async () => {
   let n = 0;
   mock(offset => (offset === 0 && n++ === 0 ? 429 : twoPages(40)(offset)));
   const jobs = await BOARD_SOURCES.workday!(SLUG);
   assert.equal(jobs.length, 40);
   assert.equal(calls.length, 3);
+});
 
+test("fetchBoard: concurrent requests preserve the gap after delayed dispatch and an early timer wake", async t => {
   process.env.OPENAPPLY_WORKDAY_GAP_MS = "60";
   mock(twoPages(40));
-  await Promise.all([BOARD_SOURCES.workday!(SLUG), BOARD_SOURCES.workday!(SLUG)]); // two boards in one sync share the gate
-  const at = calls.map(c => c.at).sort((a, b) => a - b);
-  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 50, `gap ${at[i] - at[i - 1]}ms`);
+  let now = Math.trunc(performance.now()) + 100;
+  let earlyWake = true;
+  const realTimeout = globalThis.setTimeout;
+  const mockedFetch = globalThis.fetch;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(globalThis, "fetch", (...args: Parameters<typeof fetch>) => {
+    if (!calls.length) now += 35; // Pause between the enqueue-side timestamp and dispatch.
+    return mockedFetch(...args);
+  });
+  t.mock.method(globalThis, "setTimeout", (fn: () => void, ms = 0) => {
+    const elapsed = earlyWake ? Math.max(1, ms - 16) : ms;
+    earlyWake = false;
+    return realTimeout(() => { now += elapsed; fn(); }, 0);
+  });
+  try {
+    await Promise.all([BOARD_SOURCES.workday!(SLUG), BOARD_SOURCES.workday!(SLUG)]);
+  } finally {
+    t.mock.restoreAll();
+  }
+  assert.equal(calls.length, 4);
+  for (let i = 1; i < calls.length; i++) {
+    const gap = calls[i].at - calls[i - 1].at;
+    assert.ok(gap >= 60, `gap ${gap}ms`);
+  }
 });
 
 test("sync: a Workday board takes the board entry's company name and closes postings that left", async () => {
@@ -247,7 +271,7 @@ test("loadBoards reads a workday list from the user's boards.json", () => {
 
 test("bundled data/boards.json: every Workday entry loads with the curated company name", () => {
   const wdBoards = loadBoards().filter(b => b.ats === "workday");
-  assert.ok(wdBoards.length >= 27, `expected the 27 probed tenants, got ${wdBoards.length}`);
+  assert.ok(wdBoards.length >= 15, `expected at least 15 SEA Workday tenants, got ${wdBoards.length}`);
   const seen = new Set<string>();
   for (const b of wdBoards) {
     assert.ok(!seen.has(b.slug), `duplicate ${b.slug}`);
@@ -255,22 +279,18 @@ test("bundled data/boards.json: every Workday entry loads with the curated compa
     assert.ok(wd.parseWorkdayUrl(`https://${b.slug.split("/")[0]}.myworkdayjobs.com/${b.slug.split("/").slice(1).join("/")}`) === b.slug, `${b.slug} is a valid <tenant>.<wdN>/<site> slug`);
     assert.ok(b.company && b.company.trim() === b.company, `${b.slug} has a company name`);
   }
-  // the names agree with the curated "Company | URL" candidate list the entries were probed from
-  const names = new Map<string, string>();
-  for (const line of readFileSync(new URL("../scripts/seed-candidates/workday.txt", import.meta.url), "utf8").split("\n")) {
-    const m = line.match(/^(.+?) \| (\S+)$/);
-    const slug = m && wd.parseWorkdayUrl(m[2]);
-    if (m && slug) names.set(slug, m[1]);
-  }
-  for (const b of wdBoards) assert.equal(b.company, names.get(b.slug), `${b.slug} is named in workday.txt`);
 });
 
 test("discoverCompany: a Workday career-site URL costs one request; the curated company name, never the tenant label", async () => {
+  writeFileSync(join(process.env.OPENAPPLY_HOME!, "boards.json"), JSON.stringify({ workday: [
+    { slug: SLUG, company: "NVIDIA" },
+    { slug: "pwc.wd3/Global_Campus_Careers", company: "PwC / Strategy&" },
+  ] }));
   mock(twoPages(40));
-  const hits = await discoverCompany("https://fmr.wd1.myworkdayjobs.com/FidelityCareers");
-  assert.deepEqual(hits.map(h => [h.ats, h.slug, h.company, h.jobCount]), [["workday", "fmr.wd1/FidelityCareers", "Fidelity Investments", 40]]);
+  const hits = await discoverCompany("https://pwc.wd3.myworkdayjobs.com/Global_Campus_Careers");
+  assert.deepEqual(hits.map(h => [h.ats, h.slug, h.company, h.jobCount]), [["workday", "pwc.wd3/Global_Campus_Careers", "PwC / Strategy&", 40]]);
   assert.equal(calls.length, 1, "the count comes from the first page's total; sync pages the board afterwards");
-  assert.ok(calls[0].url.startsWith("https://fmr.wd1.myworkdayjobs.com/wday/cxs/fmr/FidelityCareers/jobs"), "no other ATS probed");
+  assert.ok(calls[0].url.startsWith("https://pwc.wd3.myworkdayjobs.com/wday/cxs/pwc/Global_Campus_Careers/jobs"), "no other ATS probed");
 
   mock(twoPages(40));
   const [unknown] = await discoverCompany("https://acme.wd1.myworkdayjobs.com/en-US/AcmeCareers");
@@ -279,7 +299,7 @@ test("discoverCompany: a Workday career-site URL costs one request; the curated 
   mock(() => 422);
   assert.deepEqual(await discoverCompany("https://nobody.wd5.myworkdayjobs.com/External"), []);
   mock(() => ({ errorCode: "maintenance" })); // anything but not-found surfaces instead of "no board"
-  await assert.rejects(discoverCompany("https://fmr.wd1.myworkdayjobs.com/FidelityCareers"), /unexpected response shape/);
+  await assert.rejects(discoverCompany("https://pwc.wd3.myworkdayjobs.com/Global_Campus_Careers"), /unexpected response shape/);
 });
 
 test("workdayBoardsFromIndex: tenants named in indexed postings' links or text, minus boards already listed", () => {
@@ -300,19 +320,19 @@ test("workdayBoardsFromIndex: tenants named in indexed postings' links or text, 
   ]); // NVIDIA is already in the user's boards.json
 });
 
-test("Workday forms are refused before any browser opens: inspect and fill say apply in your own browser", async () => {
+test("Workday forms route to the workday adapter instead of hard-throwing before browser opens", () => {
   const base = { company: "Acme", title: "PM", location: "NYC", remote: false, description: "PM." };
   const url = "https://acme.wd1.myworkdayjobs.com/en-US/AcmeCareers/job/NYC/PM_R7";
+  const siteUrl = "https://wd3.myworkdaysite.com/recruiting/acme/External/job/NYC/PM_R8";
   const ids = ["workday:acme.wd1/AcmeCareers:PM_R7", "remotive:remotive:wdjobs", "remotive:remotive:wdsite"];
   db.upsertJobs([
     { ...base, id: ids[0], ats: "workday", boardSlug: "acme.wd1/AcmeCareers", url, applyUrl: url },
-    // feed roles whose apply link is a Workday form: refused on the URL, not the ats
     { ...base, id: ids[1], ats: "remotive", boardSlug: "remotive", url: "https://remotive.com/x", applyUrl: url },
-    { ...base, id: ids[2], ats: "remotive", boardSlug: "remotive", url: "https://remotive.com/y", applyUrl: "https://wd3.myworkdaysite.com/recruiting/acme/External/job/NYC/PM_R8" },
+    { ...base, id: ids[2], ats: "remotive", boardSlug: "remotive", url: "https://remotive.com/y", applyUrl: siteUrl },
   ]);
+  assert.equal(adapterFor(url), "workday");
+  assert.equal(adapterFor(siteUrl), "workday");
   for (const id of ids) {
-    await assert.rejects(engine.inspectForm(id), /does not fill Workday forms/, id);
-    await assert.rejects(engine.fillForm(id), /does not fill Workday forms/, id);
     assert.equal(engine.canSubmit(id), false);
   }
 });

@@ -19,13 +19,26 @@ const LOCALE_RE = /^[a-z]{2}(?:-[A-Za-z]{2})?$/;
 const SITE_RE = /^[A-Za-z0-9_-]+$/;
 
 /** Workday tenants share infrastructure: every Workday request in this process waits its turn (default 400 ms apart). */
-let nextAt = 0;
-async function politely(): Promise<void> {
-  const gap = Number(process.env.OPENAPPLY_WORKDAY_GAP_MS ?? 400) || 0;
-  const now = Date.now();
-  const at = Math.max(now, nextAt);
-  nextAt = at + gap;
-  if (at > now) await new Promise(r => setTimeout(r, at - now));
+let requestQueue = Promise.resolve();
+let lastRequestAt = -Infinity;
+function politely(request: () => Promise<Response>): Promise<Response> {
+  const ms = Number(process.env.OPENAPPLY_WORKDAY_GAP_MS ?? 400);
+  const gap = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+  return new Promise((resolve, reject) => {
+    requestQueue = requestQueue.then(async () => {
+      let remaining = lastRequestAt + gap - performance.now();
+      while (remaining > 0) {
+        await new Promise(r => setTimeout(r, Math.ceil(remaining)));
+        remaining = lastRequestAt + gap - performance.now();
+      }
+      try {
+        resolve(request()); // Release the next request while this one is in flight.
+      } finally {
+        // The process can pause before fetch starts. Measure from the completed dispatch.
+        lastRequestAt = performance.now();
+      }
+    }).catch(reject);
+  });
 }
 
 /** The board slug a myworkdayjobs.com URL points at (career site, locale page, posting or CXS URL), else undefined. */
@@ -87,11 +100,10 @@ function locationOf(j: any): string {
 }
 
 /** POST one CXS list page. A wrong host or tenant answers 422, a wrong site 404: both mean no such board. */
-async function listPage(p: { host: string; tenant: string; site: string }, offset: number): Promise<any> {
-  await politely();
+async function listPage(p: { host: string; tenant: string; site: string }, offset: number, searchText = ""): Promise<any> {
   try {
     return await getJson<any>(`https://${p.host}/wday/cxs/${p.tenant}/${p.site}/jobs`,
-      { retries: 3, body: { appliedFacets: {}, limit: PAGE, offset, searchText: "" } });
+      { dispatch: politely, retries: 3, body: { appliedFacets: {}, limit: PAGE, offset, searchText } });
   } catch (e) {
     if (e instanceof HttpError && e.status === 422) throw new NotFoundError(e.message);
     throw e;
@@ -105,39 +117,50 @@ export async function workdayTotal(slug: string): Promise<number> {
   return Number(data?.total) || 0;
 }
 
-export async function fetchBoard(slug: string): Promise<NormalizedJob[]> {
+export async function fetchBoard(slug: string, opts?: { searchQueries?: string[] }): Promise<NormalizedJob[]> {
   const p = partsOrThrow(slug);
   const company = titleCase(p.tenant);
   const seen = new Map<string, NormalizedJob>();
-  let total = 0; // 0: Workday did not say, so page until a short page
-  let capped = false;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const data = await listPage(p, page * PAGE);
-    const items = expectArray(data?.jobPostings);
-    if (page === 0) total = Number(data?.total) || 0; // later pages answer total 0
-    for (const j of mapSafe<any, NormalizedJob>(items, j => {
-      const path = str(j.externalPath);
-      const anchor = anchorOf(path);
-      const title = str(j.title).trim();
-      if (!anchor || !title) return undefined;
-      const location = locationOf(j);
-      const req = Array.isArray(j.bulletFields) ? j.bulletFields.map(str).filter(Boolean).join(", ") : "";
-      const url = `https://${p.host}/${p.site}${path}`;
-      return {
-        id: `workday:${slug}:${anchor}`, ats: "workday", boardSlug: slug, company, title, location,
-        remote: /\bremote\b/i.test(str(j.remoteType)) || detectRemote(location),
-        // no company: the tenant label ("Fmr", "Hpe") is not the employer's name, and stub text is indexed for search
-        description: [`${title}.`, location && `Location: ${location}.`, req && `Req: ${req}.`].filter(Boolean).join(" "),
-        descriptionComplete: false, // the list carries no posting text; details.ts fetches it
-        url, applyUrl: url, postedAt: postedOnToIso(str(j.postedOn)),
-      };
-    })) if (!seen.has(j.id)) seen.set(j.id, j);
-    if (items.length < PAGE || (total > 0 && seen.size >= total)) break;
-    capped = page === MAX_PAGES - 1;
+  const queries = opts?.searchQueries?.length ? opts.searchQueries : [""];
+  let truncated = false;
+
+  for (const searchText of queries) {
+    let total = 0; // 0: Workday did not say, so page until a short page
+    let capped = false;
+    const querySeen = new Set<string>();
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const data = await listPage(p, page * PAGE, searchText);
+      const items = expectArray(data?.jobPostings);
+      if (page === 0) total = Number(data?.total) || 0; // later pages answer total 0
+      for (const j of mapSafe<any, NormalizedJob>(items, j => {
+        const path = str(j.externalPath);
+        const anchor = anchorOf(path);
+        const title = str(j.title).trim();
+        if (!anchor || !title) return undefined;
+        const location = locationOf(j);
+        const req = Array.isArray(j.bulletFields) ? j.bulletFields.map(str).filter(Boolean).join(", ") : "";
+        const url = `https://${p.host}/${p.site}${path}`;
+        return {
+          id: `workday:${slug}:${anchor}`, ats: "workday", boardSlug: slug, company, title, location,
+          remote: /\bremote\b/i.test(str(j.remoteType)) || detectRemote(location),
+          // no company: the tenant label ("Fmr", "Hpe") is not the employer's name, and stub text is indexed for search
+          description: [`${title}.`, location && `Location: ${location}.`, req && `Req: ${req}.`].filter(Boolean).join(" "),
+          descriptionComplete: false, // the list carries no posting text; details.ts fetches it
+          url, applyUrl: url, postedAt: postedOnToIso(str(j.postedOn)),
+        };
+      })) {
+        querySeen.add(j.id);
+        if (!seen.has(j.id)) seen.set(j.id, j);
+      }
+      if (items.length < PAGE || (total > 0 && querySeen.size >= total)) break;
+      capped = page === MAX_PAGES - 1;
+    }
+    if (capped || querySeen.size < total || total === TOTAL_CEILING) truncated = true;
   }
+
   const out = [...seen.values()];
   // the page cap, Workday's 2000 ceiling or a shifting order left roles unseen: sync must not close them
-  if (capped || out.length < total || total === TOTAL_CEILING) markTruncated(out);
+  if (truncated) markTruncated(out);
   return out;
 }
 
@@ -155,8 +178,8 @@ function detailPath(site: string, url: string, postingId: string): string {
 /** The complete text of one posting: description, then where and how. Throws NotFoundError when it is gone. */
 export async function workdayPostingText(slug: string, postingId: string, url = ""): Promise<string | undefined> {
   const p = partsOrThrow(slug);
-  await politely();
-  const d = await getJson<any>(`https://${p.host}/wday/cxs/${p.tenant}/${p.site}/${detailPath(p.site, url, postingId)}`);
+  const d = await getJson<any>(`https://${p.host}/wday/cxs/${p.tenant}/${p.site}/${detailPath(p.site, url, postingId)}`,
+    { dispatch: politely });
   const info = d?.jobPostingInfo;
   const body = htmlToText(str(info?.jobDescription));
   if (!body) return undefined;

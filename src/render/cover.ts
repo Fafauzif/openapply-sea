@@ -9,18 +9,19 @@ body { font-size: 10.5pt; line-height: 1.5; }
 `;
 
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const CLOSING = /^(sincerely|best|best regards|regards|thanks|thank you|cheers|warmly|respectfully|kind regards)[,.!]?$/im;
+const CLOSING = /^(sincerely|best|best regards|regards|thanks|thank you|cheers|warmly|respectfully|kind regards|hormat saya|dengan hormat|salam hormat|salam hangat|terima kasih)[,.!]?$/im;
 // a sign-off: one of the closings above, or any short phrase ending in a comma ("Best wishes,", "Yours sincerely,")
 const isSignoff = (l = "") => CLOSING.test(l.trim()) || /^\p{L}[\p{L}'\u2019 ]{0,47},$/u.test(l.trim());
 
 /**
  * Body paragraphs and the signature block, shared by the HTML and LaTeX letters. The last paragraph is a signature
  * when it is the user's name, any line(s) then the name (contact lines may follow), or "Best, Jane Doe" on one
- * line. A letter signed but with no closing gets "Sincerely," above the name; an unsigned one gets the name added.
+ * line. A letter signed but with no closing gets "Sincerely," above the name; an unsigned one gets the name added. The default sign-off and date follow the letter language.
  */
-export function letterParts(text: string, profile: Profile | undefined): { name: string; paras: string[]; sig: string[]; date: string } {
+export function letterParts(text: string, profile: Profile | undefined, lang: "en" | "id" = "en"): { name: string; paras: string[]; sig: string[]; date: string } {
   const name = profile ? `${profile.firstName} ${profile.lastName}`.trim() : "";
-  const paras = text.trim().split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  const closing = lang === "id" ? "Hormat saya," : "Sincerely,";
+  const paras = text.replace(/\r\n?/g, "\n").trim().split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
   const last = paras.at(-1) ?? "";
   // a name line: up to four words ending in the last name ("Jane Doe", "Jane A. Doe"), never "janedoe.dev"; it may
   // open with a dash ("– Jane Doe") and end in credentials or pronouns ("Jane Doe, PhD", "Jane Doe (he/him)")
@@ -36,14 +37,14 @@ export function letterParts(text: string, profile: Profile | undefined): { name:
   const closed = signedOff || dashed || CLOSING.test(last) || (!signed && isSignoff(lines.at(-1)))
     || (signed && isSignoff((paras.at(-2) ?? "").split("\n").at(-1)));
   const sig = signed
-    ? (closed ? [] : ["Sincerely,", ...paras.pop()!.split("\n")])
-    : [...(closed ? [] : ["Sincerely,"]), ...(name ? [name] : [])];
-  const date = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+    ? (closed ? [] : [closing, ...paras.pop()!.split("\n")])
+    : [...(closed ? [] : [closing]), ...(name ? [name] : [])];
+  const date = new Date().toLocaleDateString(lang === "id" ? "id-ID" : "en-US", { year: "numeric", month: "long", day: "numeric" });
   return { name, paras, sig, date };
 }
 
-export function coverLetterHtml(text: string, profile: Profile | undefined, job: Job): string {
-  const { name, paras, sig, date } = letterParts(text, profile);
+export function coverLetterHtml(text: string, profile: Profile | undefined, job: Job, lang: "en" | "id" = "en"): string {
+  const { name, paras, sig, date } = letterParts(text, profile, lang);
   const contact = profile ? [
     profile.email && `<a href="mailto:${esc(profile.email)}">${esc(profile.email)}</a>`,
     profile.phone && esc(profile.phone),
@@ -53,7 +54,7 @@ export function coverLetterHtml(text: string, profile: Profile | undefined, job:
   ].filter(Boolean).map(x => `<span>${x}</span>`).join("") : "";
 
   const html = paras.map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(name)} Cover letter, ${esc(job.company)}</title><style>${CSS}</style></head>
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(name)} ${lang === "id" ? "Surat lamaran" : "Cover letter"}, ${esc(job.company)}</title><style>${CSS}</style></head>
 <body><header><h1>${esc(name)}</h1><p class="contact">${contact}</p></header>
 <div class="date">${esc(date)}</div>
 <div class="letter">${html}${sig.length ? `<p class="sig">${sig.map(esc).join("<br>")}</p>` : ""}</div></body></html>`;

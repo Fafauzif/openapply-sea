@@ -7,10 +7,12 @@
 import { getApplication, listApplications } from "./db.js";
 import { getJobFull } from "./details.js";
 import { companyBrief } from "./intel.js";
-import { loadProfile, loadResume } from "./profile.js";
+import { careerTrack } from "./match.js";
+import { loadProfile, loadResume, loadResumeForLang } from "./profile.js";
 import { loadPack, packTodos, updatePack } from "./tailor.js";
 import { isWhyUs, whyUsQuestions, WHY_US_WORDS } from "./whyus-check.js";
-import type { ApplicationStatus } from "./types.js";
+import { detectJobLanguage } from "./truth.js";
+import type { ApplicationStatus, Job } from "./types.js";
 
 const TODO = /\btodo \([^()\n]{1,30}\)/i; // same marker as tailor.ts: any short owner
 const SENT = new Set<ApplicationStatus>(["submitted", "needs_human", "interview", "offer", "rejected", "withdrawn", "ghosted"]);
@@ -20,8 +22,8 @@ const THIN_POSTING = 300;
 export interface Evidence { id: string; from: string; text: string }
 
 /** The user's real material, one item per checkable claim: resume bullets and projects, then proof points and story. */
-export function evidenceBank(): Evidence[] {
-  const r = loadResume();
+export function evidenceBank(job?: Job): Evidence[] {
+  const r = (job && loadResumeForLang(detectJobLanguage(job))) ?? loadResume();
   const p = loadProfile();
   const out: Evidence[] = [];
   (r?.experience ?? []).forEach((e, i) => (e.bullets ?? []).forEach((b, j) => out.push({ id: `exp${i + 1}.${j + 1}`, from: `${e.company}, ${e.title}`, text: b })));
@@ -31,8 +33,21 @@ export function evidenceBank(): Evidence[] {
   });
   (p?.proofPoints ?? []).forEach((t, i) => out.push({ id: `proof${i + 1}`, from: "profile.proofPoints", text: t }));
   if (p?.story?.trim()) out.push({ id: "story", from: "profile.story", text: p.story.trim() });
-  return out;
+  if (!job) return out;
+  const role = `${job.title} ${job.department ?? ""}`;
+  const track = careerTrack(role)?.name;
+  const title = evidenceTerms(role);
+  const posting = evidenceTerms(job.description);
+  return out.map(item => {
+    const terms = evidenceTerms(`${item.from} ${item.text}`);
+    let score = track && track === careerTrack(`${item.from} ${item.text}`)?.name ? 5 : 0;
+    for (const word of terms) score += title.has(word) ? 3 : posting.has(word) ? 1 : 0;
+    return { item, score };
+  }).sort((a, b) => b.score - a.score).slice(0, 24).map(({ item }) => item);
 }
+
+const EVIDENCE_STOP = new Set("about and company experience from have intern internship into more our position role that their this want were will with work yang dalam dapat dari dengan kami magang pada pekerjaan perusahaan posisi serta telah untuk".split(" "));
+const evidenceTerms = (s: string) => new Set((s.toLowerCase().match(/[\p{L}]{3,}/gu) ?? []).filter(word => !EVIDENCE_STOP.has(word)));
 
 type QState = "todo" | "drafted" | "written";
 
@@ -56,7 +71,9 @@ export async function whyUsBrief(jobId: string) {
   const questions = whyUsQuestions(pack.answers, job.company).map(q => ({ question: q, state: state(q), current: pack.answers[q] }));
   const cb = await companyBrief(jobId);
   const posting = job.description.trim();
+  const language = detectJobLanguage(job);
   return {
+    language,
     job: { id: job.id, company: job.company, title: job.title, location: job.location, url: job.url },
     questions,
     companyFacts: {
@@ -65,10 +82,10 @@ export async function whyUsBrief(jobId: string) {
       whyNow: cb.whyNow,
       openRoles: cb.signals.openRoles,
     },
-    evidence: evidenceBank(),
+    evidence: evidenceBank(job),
     avoid: loadProfile()?.avoidClaims ?? [],
     examples: sentExamples(jobId),
-    rules: RULES,
+    rules: [language === "id" ? "Write the answer in natural Bahasa Indonesia." : "Write the answer in English.", ...RULES],
     note: questions.length ? undefined : "This pack has no why-us question; nothing to draft.",
   };
 }
@@ -88,8 +105,10 @@ function sentExamples(jobId: string): Array<{ company: string; question: string;
 }
 
 /** The stub saved when no honest link exists and the drafter wrote none: true, short, and flagged for rewriting. */
-export const noLinkStub = (company: string, title: string) =>
-  `I am applying for the ${title} role at ${company}. (No honest link found between ${company} and your work yet: rewrite this with your own reason.)`;
+export const noLinkStub = (company: string, title: string, lang: "en" | "id" = "en") =>
+  lang === "id"
+    ? `Saya melamar posisi ${title} di ${company}. (Tulis alasan Anda sendiri yang menghubungkan pekerjaan ini dengan pengalaman Anda.)`
+    : `I am applying for the ${title} role at ${company}. (No honest link found between ${company} and your work yet: rewrite this with your own reason.)`;
 
 /**
  * Save a drafted why-us answer for the user's review. Refuses questions that are not why-us, packs already sent, and
@@ -110,7 +129,7 @@ export async function saveWhyUs(jobId: string, input: { question: string; answer
   if (own && !input.replace) throw new Error(`"${q}" already has your own answer; pass replace to overwrite it`);
   let answer = (input.answer ?? "").trim();
   if (!answer && !input.noLink) throw new Error("answer is required (or set no_link for the stub)");
-  if (!answer) answer = noLinkStub(job.company, job.title);
+  if (!answer) answer = noLinkStub(job.company, job.title, detectJobLanguage(job));
   if (TODO.test(answer)) throw new Error("A drafted answer cannot be a TODO; leave the TODO as it is instead");
 
   const saved = await updatePack(jobId, {

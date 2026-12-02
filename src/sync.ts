@@ -1,6 +1,8 @@
-import type { Board } from "./types.js";
+import type { Board, NormalizedJob } from "./types.js";
 import { closeMissing, closeUnseenSince, kvSet, LAST_FULL_SYNC_KEY, recordBoardSync, upsertBoards, upsertJobs } from "./db.js";
-import { BOARD_SOURCES, FEED_SOURCES, loadBoards } from "./sources/index.js";
+import { BOARD_SOURCES, FEED_SOURCES, SEA_FEED_SOURCES, loadBoards } from "./sources/index.js";
+import * as exa from "./sources/exa.js";
+import * as jsearch from "./sources/jsearch.js";
 import { isTruncated, NotFoundError, pool } from "./sources/http.js";
 
 export interface SyncReport {
@@ -15,7 +17,7 @@ const UNSEEN_CLOSE_MS = 7 * 86_400_000;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function sync(opts: {
-  boards?: Board[]; feeds?: boolean; concurrency?: number; onProgress?: (done: number, total: number) => void;
+  boards?: Board[]; feeds?: boolean; includeGlobalFeeds?: boolean; concurrency?: number; onProgress?: (done: number, total: number) => void;
 } = {}): Promise<SyncReport> {
   const t0 = Date.now();
   const boards = opts.boards ?? loadBoards();
@@ -28,7 +30,7 @@ export async function sync(opts: {
     try {
       const fetchBoard = BOARD_SOURCES[b.ats];
       if (!fetchBoard) throw new Error(`no source for ${b.ats}`);
-      const jobs = await fetchBoard(b.slug);
+      const jobs = await fetchBoard(b.slug, b.searchQueries ? { searchQueries: b.searchQueries } : undefined);
       if (b.company) for (const j of jobs) j.company = b.company;
       r.jobsSeen += jobs.length;
       r.newJobs += upsertJobs(jobs);
@@ -45,24 +47,55 @@ export async function sync(opts: {
     opts.onProgress?.(++done, boards.length);
   });
 
-  const runFeeds = opts.feeds === false ? Promise.resolve() : Promise.all(
-    Object.entries(FEED_SOURCES).map(async ([name, fetchFeed]) => {
-      try {
-        const jobs = await fetchFeed!();
-        // an empty answer is more likely a broken feed than a truly empty one: keep what we have
-        if (jobs.length) {
-          r.newJobs += upsertJobs(jobs);
-          r.closed += closeMissing(name, name, jobs.map(j => j.id));
-          r.jobsSeen += jobs.length;
+  const runFeedSet = (sources: Partial<Record<string, () => Promise<NormalizedJob[]>>>) =>
+    Promise.all(
+      Object.entries(sources).map(async ([name, fetchFeed]) => {
+        try {
+          const jobs = await fetchFeed!();
+          // an empty answer is more likely a broken feed than a truly empty one: keep what we have
+          if (jobs.length) {
+            r.newJobs += upsertJobs(jobs);
+            if (!isTruncated(jobs)) r.closed += closeMissing(name, name, jobs.map(j => j.id));
+            else r.closed += closeUnseenSince(name, name, new Date(Date.now() - UNSEEN_CLOSE_MS).toISOString());
+            r.jobsSeen += jobs.length;
+          }
+          r.feeds[name] = jobs.length;
+        } catch (e) {
+          r.feeds[name] = `error: ${msg(e).slice(0, 120)}`;
         }
-        r.feeds[name] = jobs.length;
-      } catch (e) {
-        r.feeds[name] = `error: ${msg(e).slice(0, 120)}`;
-      }
-    }),
-  );
+      }),
+    );
 
-  await Promise.all([runBoards, runFeeds]);
+  const searchFeeds: Array<{ name: "exa" | "jsearch"; envKey: string; fetchFeed: () => Promise<NormalizedJob[]> }> = [
+    { name: "exa", envKey: "EXA_API_KEY", fetchFeed: exa.fetchFeed },
+    { name: "jsearch", envKey: "JSEARCH_API_KEY", fetchFeed: jsearch.fetchFeed },
+  ];
+
+  const runSearchFeeds = opts.feeds !== false
+    ? Promise.all(searchFeeds.map(async ({ name, envKey, fetchFeed }) => {
+        if (!process.env[envKey]?.trim()) {
+          r.feeds[name] = "skipped (no key)";
+          return;
+        }
+        try {
+          const jobs = await fetchFeed();
+          if (jobs.length) {
+            r.newJobs += upsertJobs(jobs);
+            r.closed += closeUnseenSince(name, name, new Date(Date.now() - UNSEEN_CLOSE_MS).toISOString());
+            r.jobsSeen += jobs.length;
+          }
+          r.feeds[name] = jobs.length;
+        } catch (e) {
+          r.feeds[name] = `error: ${msg(e).slice(0, 120)}`;
+        }
+      }))
+    : Promise.resolve();
+
+  const runSeaFeeds = opts.feeds !== false ? runFeedSet(SEA_FEED_SOURCES) : Promise.resolve();
+  const runGlobalFeeds = opts.feeds !== false && (opts.includeGlobalFeeds === true || process.env.OPENAPPLY_INCLUDE_US_FEEDS === "1");
+  const runFeeds = runGlobalFeeds ? runFeedSet(FEED_SOURCES) : Promise.resolve();
+
+  await Promise.all([runBoards, runSeaFeeds, runSearchFeeds, runFeeds]);
   r.ms = Date.now() - t0;
   // boards.last_sync moves on failures and on discover_company's one-board syncs; only a real full run counts as fresh
   if (!opts.boards && r.ok > 0 && r.ok * 2 >= r.boards) kvSet(LAST_FULL_SYNC_KEY, new Date().toISOString());

@@ -9,7 +9,7 @@ import "./offline.js";
 const home = mkdtempSync(join(tmpdir(), "oa-http-"));
 process.env.OPENAPPLY_HOME = home;
 const db = await import("../src/db.js");
-const { startServer, packFile } = await import("../src/server/http.js");
+const { startServer, packFile, contentDisposition } = await import("../src/server/http.js");
 const { packDir } = await import("../src/paths.js");
 
 const ID = "greenhouse:acme:1";
@@ -113,6 +113,11 @@ test("save / status / approve flow and pipeline", async () => {
   db.setApplication(ID, { confirmationCode: "QWE234" }); // what a real fill stores
   assert.equal((await post(`/api/jobs/${enc(ID)}/approve`, { code: "STALE1" })).status, 400);
   assert.equal((await j(`/api/jobs/${enc(ID)}/approve`, { method: "POST", headers: H, body: "null" })).status, 400);
+  const missingFill = await post(`/api/jobs/${enc(ID)}/approve`, { code: "QWE234" });
+  assert.equal(missingFill.status, 400);
+  assert.match(missingFill.body.error, /fill receipt is missing/);
+  const { saveFill } = await import("../src/track.js");
+  saveFill(ID, { at: new Date().toISOString(), code: "QWE234", filled: [], blanks: [], failed: [] });
   const ap = await post(`/api/jobs/${enc(ID)}/approve`, { code: "QWE234" });
   assert.equal(ap.status, 200);
   assert.equal(ap.body.status, "approved");
@@ -170,17 +175,20 @@ test("module-backed routes use the module when present", async () => {
         saveProfile: (p: any) => ({ firstName: "A", ...p }),
       };
       if (name.endsWith("tailor.js")) return { loadPack: (id: string) => ({ jobId: id }) };
-      if (name.endsWith("sync.js")) return { sync: async () => { ran++; await new Promise(r => setTimeout(r, 50)); return { newJobs: 3 }; } };
+      if (name.endsWith("sync.js")) return { sync: async () => { ran++; await syncGate; return { newJobs: 3 }; } };
       throw new Error("unexpected " + name);
     },
   });
+  let releaseSync!: () => void;
+  const syncGate = new Promise<void>(resolve => { releaseSync = resolve; });
   try {
     const m = await j("/api/matches?limit=5", undefined, fake.url);
     assert.equal(m.body[0].score, 9);
     assert.deepEqual(m.body[0].reasons, ["5"]);
     assert.equal(m.body[0].job.description.length, 400);
     const p = await j("/api/profile", undefined, fake.url);
-    assert.deepEqual(p.body, { profile: { firstName: "A" }, resume: null, status: { hasProfile: true, hasResume: false, missing: ["resume"] } });
+    assert.deepEqual(p.body, { profile: { firstName: "A" }, resume: null,
+      status: { hasProfile: true, hasResume: false, missing: ["resume"] }, resumeTracks: [] });
     const put = await j("/api/profile", { method: "PUT", headers: H, body: JSON.stringify({ lastName: "B" }) }, fake.url);
     assert.deepEqual(put.body, { firstName: "A", lastName: "B" });
     assert.equal((await j("/api/stats", undefined, fake.url)).body.profile.hasProfile, true);
@@ -190,7 +198,8 @@ test("module-backed routes use the module when present", async () => {
     assert.deepEqual((await j("/api/sync", hdr, fake.url)).body, { started: true });
     assert.equal((await j("/api/sync", hdr, fake.url)).body.started, false);   // already running
     assert.equal((await j("/api/sync", undefined, fake.url)).body.running, true);
-    await new Promise(r => setTimeout(r, 150));
+    releaseSync();
+    await new Promise(r => setTimeout(r, 20));
     const done = await j("/api/sync", undefined, fake.url);
     assert.deepEqual(done.body, { running: false, lastReport: { newJobs: 3 } });
     assert.equal(ran, 1);
@@ -279,12 +288,11 @@ test("generated files: packs and screenshots", async () => {
   assert.equal((await raw(`/files/screenshots/a.txt`)).status, 404);
 });
 
-test("pack files: non-ASCII and quoted names get a safe content-disposition", async () => {
+test("pack downloads use valid Windows filenames and encode non-ASCII names", async () => {
   const id = "ashby:soylent:10", dir = packDir(id);
   for (const [name, ascii, utf8] of [
     ["Noël Résumé.pdf", "No_l R_sum_.pdf", "No%C3%ABl%20R%C3%A9sum%C3%A9.pdf"],
     ["简历 2026.pdf", "__ 2026.pdf", "%E7%AE%80%E5%8E%86%202026.pdf"], // not even latin1: a raw header throws (500)
-    ['Jane "JD" O\'Doe.pdf', "Jane _JD_ O'Doe.pdf", "Jane%20%22JD%22%20O%27Doe.pdf"],
   ]) {
     writeFileSync(join(dir, name), "%PDF-x");
     writeFileSync(join(dir, "pack.json"), JSON.stringify({ resumePdf: join(dir, name) }));
@@ -293,6 +301,11 @@ test("pack files: non-ASCII and quoted names get a safe content-disposition", as
     assert.equal(r.headers.get("content-disposition"), `inline; filename="${ascii}"; filename*=UTF-8''${utf8}`);
     assert.equal(await r.text(), "%PDF-x");
   }
+});
+
+test("content-disposition quotes are safe without writing an NTFS-illegal file", () => {
+  assert.equal(contentDisposition(`Jane "JD" O'Doe.pdf`),
+    `inline; filename="Jane _JD_ O'Doe.pdf"; filename*=UTF-8''Jane%20%22JD%22%20O%27Doe.pdf`);
 });
 
 test("pack files: '.', '..', empty and path names are never served, even when pack.json lists them", async () => {
@@ -573,6 +586,7 @@ test("approve: refuses a wrong code or blanks exactly as before, and says held:f
     assert.equal(submits, 0);
 
     // not held: approve() still records the yes, but no submit starts and the response says so
+    saveFill(gone, { at: "2026-11-02T00:00:00.000Z", code: "GON234", filled: [], blanks: [], failed: [] });
     const ap = await j(`/api/jobs/${enc(gone)}/approve`, { method: "POST", headers: H, body: JSON.stringify({ code: "GON234" }) }, s.url);
     assert.equal(ap.status, 200);
     assert.equal(ap.body.status, "approved");
@@ -658,4 +672,162 @@ test("GET /api/browser: one probe of the fill browser's DevTools port, cached", 
     if (prev === undefined) delete process.env.OPENAPPLY_CDP_PORT; else process.env.OPENAPPLY_CDP_PORT = prev;
     fake.close();
   }
+});
+
+test("matches and search combine the same regional, location and remote filters", async () => {
+  db.upsertJobs([
+    job("801", { title: "Engineer Filter Intern", location: "Jakarta, Indonesia" }),
+    job("802", { title: "Engineer Filter Intern", location: "Depok", remote: true }),
+    job("803", { title: "Engineer Filter Intern", location: "Remote - United States", remote: true }),
+  ]);
+  const ids = (n: string) => job(n).id;
+  const match = await j("/api/matches?q=engineer%20filter&region=jakarta&location=DEPOK&remote=1&limit=1");
+  assert.equal(match.status, 200, JSON.stringify(match.body));
+  assert.deepEqual(match.body.map((m: any) => m.job.id), [ids("802")]);
+  const search = await j("/api/jobs?q=engineer%20filter&region=indonesia");
+  assert.equal(search.status, 200);
+  assert.deepEqual(search.body.jobs.map((x: any) => x.id).sort(), [ids("801"), ids("802")]);
+  assert.equal((await j("/api/matches?region=bogus")).status, 400);
+});
+
+test("outreach target picker and draft creation are local and validated", async () => {
+  const targets = await j("/api/outreach/targets");
+  assert.equal(targets.status, 200);
+  assert.ok(targets.body.length > 0);
+  assert.ok(targets.body.every((t: any) => typeof t.company === "string" && Array.isArray(t.target_outreach_titles)));
+  const body = { company: targets.body[0].company, person: "Jane Recruiter", channel: "LinkedIn", message: "I am passionate about leveraging synergies." };
+  assert.equal((await post("/api/outreach", body, {})).status, 403);
+  assert.equal((await post("/api/outreach", { ...body, person: "" })).status, 400);
+  assert.equal((await post("/api/outreach", { ...body, message: "a".repeat(301) })).status, 400);
+  assert.equal((await post("/api/outreach", { ...body, jobId: "none" })).status, 404);
+  const draft = await post("/api/outreach", body);
+  assert.equal(draft.status, 201);
+  assert.equal(draft.body.status, "draft");
+  assert.ok(draft.body.warnings.length);
+  const found = (await j("/api/outreach")).body.find((x: any) => x.id === draft.body.id);
+  assert.deepEqual(found.warnings, draft.body.warnings);
+  const edit = await post("/api/outreach/" + draft.body.id, { message: "Hi Jane, could we connect about " + body.company + "?" });
+  assert.equal(edit.status, 200);
+  assert.equal(edit.body.status, "draft");
+  assert.ok(Array.isArray(edit.body.warnings));
+});
+
+test("batch approval uses only the selected clean held tickets and checks the current warning snapshot", async () => {
+  const ids = ["810", "811", "812", "813", "814", "815", "816", "817"].map(n => job(n).id);
+  const [clean, warned, stale, missing, failed, loose, legacy, untouched] = ids;
+  db.upsertJobs(ids.map(id => job(id.split(":")[2])));
+  const writePack = (id: string, warning?: string) => writeFileSync(join(packDir(id), "pack.json"), JSON.stringify({
+    jobId: id, resume: {}, answers: {}, warnings: warning ? [warning, "Voice: Use plainer language"] : [], createdAt: "2026-12-01T00:00:00Z",
+  }));
+  for (const id of ids) {
+    db.setApplication(id, { status: "filled", confirmationCode: "TKT234" });
+    writePack(id, id === warned ? "New number in resume: 23" : undefined);
+    if (id !== legacy) {
+      db.kvSetJson("fill:" + id, {
+        code: "TKT234", at: new Date().toISOString(), filled: [],
+        blanks: id === missing ? ["Full name"] : [], failed: id === failed ? ["CV upload"] : [],
+      });
+    }
+  }
+
+  const submits: string[] = [];
+  const s = await startServer(0, {
+    uiDir,
+    runDeps: {
+      hasPage: id => id !== loose,
+      submit: async id => {
+        submits.push(id);
+        return { jobId: id, outcome: "submitted", detail: "Mock submission" };
+      },
+    },
+  });
+  const send = (path: string, body: unknown) => j(path, { method: "POST", headers: H, body: JSON.stringify(body) }, s.url);
+  try {
+    const checkPath = "/api/jobs/" + enc(warned) + "/facts-checked";
+    const approvePath = "/api/jobs/" + enc(warned) + "/approve";
+    const detailPath = "/api/jobs/" + enc(warned);
+    const before = await j(detailPath, undefined, s.url);
+    assert.equal(before.body.factReview.checked, false);
+    assert.equal((await send(approvePath, { code: "TKT234" })).status, 409);
+    writePack(warned, "New number in resume: 91");
+    assert.equal((await send(checkPath, { token: before.body.factReview.token })).status, 409);
+    const next = await j(detailPath, undefined, s.url);
+    assert.equal((await send(checkPath, { token: next.body.factReview.token })).body.checked, true);
+    assert.equal(db.getApplication(warned)?.status, "filled");
+    assert.deepEqual(submits, []);
+
+    const tickets = [clean, warned, stale, missing, failed, loose, legacy].map(jobId => ({ jobId, code: jobId === stale ? "OLD234" : "TKT234" }));
+    assert.equal((await send("/api/review/approve", { tickets: [tickets[0], tickets[0]] })).status, 400);
+    const batch = await send("/api/review/approve", { tickets });
+    assert.equal(batch.status, 200, JSON.stringify(batch.body));
+    assert.deepEqual(batch.body.results.filter((r: any) => r.ok).map((r: any) => r.jobId), [clean, warned]);
+    assert.deepEqual(batch.body.results.filter((r: any) => !r.ok).map((r: any) => r.jobId), [stale, missing, failed, loose, legacy]);
+    assert.deepEqual(submits, [clean, warned]);
+    for (const id of [stale, missing, failed, loose, legacy, untouched]) assert.equal(db.getApplication(id)?.status, "filled");
+  } finally { await s.close(); }
+});
+
+test("a fill paused for login is reported distinctly and can be tried again", async () => {
+  const j801 = job("821");
+  db.upsertJobs([j801]);
+  db.setApplication(j801.id, { status: "drafted" });
+  writeFileSync(join(packDir(j801.id), "pack.json"), JSON.stringify({
+    jobId: j801.id, resume: {}, resumePdf: join(packDir(j801.id), "Jane Resume.pdf"), answers: {}, warnings: [], createdAt: "2026-12-01T00:00:00Z",
+  }));
+  const { startFill } = await import("../src/runs.js");
+  const deps = {
+    inspect: async (jobId: string) => ({ jobId, adapter: "greenhouse", url: "https://example.invalid", fields: [], missing: [], captchaDetected: false }),
+    fill: async (jobId: string) => ({
+      jobId, status: "login_required" as const, message: "Sign in to continue",
+      filled: [], skipped: [], blanks: [], failed: [], confirmationCode: "", captchaDetected: false,
+    }),
+  };
+  const paused = await startFill(j801.id, deps).settled;
+  assert.equal(paused.state, "login_required");
+  assert.equal((await j("/api/jobs/" + enc(j801.id) + "/run")).body.run.state, "login_required");
+  assert.equal((await startFill(j801.id, deps).settled).state, "login_required");
+});
+
+test("dashboard resume previews and draft choices are limited to exact configured tracks", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { saveProfile } = await import("../src/profile.js");
+  const track = "Sustainability & ESG";
+  const selected = join(home, "sample-esg.pdf");
+  const bytes = "%PDF-1.4\nSample preview";
+  writeFileSync(selected, bytes);
+  saveProfile({ resumes: { [track]: { pdf: selected }, Missing: { pdf: join(home, "missing.pdf") } }, defaultResume: track });
+  const target = job("track-picker");
+  db.upsertJobs([target]);
+  const child = Object.assign(new EventEmitter(), { pid: process.pid, unref() {} });
+  const app = await startServer(0, { uiDir, runDeps: { spawn: () => child as any } });
+  try {
+    const catalog = await j("/api/profile", undefined, app.url);
+    assert.deepEqual(catalog.body.resumeTracks, [
+      { track, filename: "sample-esg.pdf", available: true },
+      { track: "Missing", filename: "missing.pdf", available: false },
+    ]);
+    const preview = `${app.url}/api/profile/resume-tracks/`;
+    const document = await fetch(preview + enc(track));
+    assert.equal(document.status, 200);
+    assert.equal(document.headers.get("content-type"), "application/pdf");
+    assert.match(document.headers.get("cache-control")!, /no-store/);
+    assert.equal(await document.text(), bytes);
+    assert.equal((await fetch(preview + "Missing")).status, 404);
+    assert.equal((await fetch(preview + "sample-esg.pdf")).status, 404);
+
+    const draft = (resumeTrack: string) => j(`/api/jobs/${enc(target.id)}/draft`, {
+      method: "POST", headers: H, body: JSON.stringify({ resumeTrack }),
+    }, app.url);
+    assert.equal((await draft("unknown")).status, 400);
+    assert.equal((await draft("Missing")).status, 409);
+    db.setApplication(target.id, { status: "filled", confirmationCode: "KEEP234" });
+    assert.equal((await draft(track)).status, 409);
+    assert.equal(db.getApplication(target.id)?.confirmationCode, "KEEP234");
+    db.setApplication(target.id, { status: "drafted", confirmationCode: undefined });
+    const run = await draft(track);
+    assert.equal(run.status, 202);
+    assert.equal(run.body.run.track, track);
+    assert.equal(run.body.run.pdf, selected);
+    child.emit("exit", 1);
+  } finally { await app.close(); }
 });

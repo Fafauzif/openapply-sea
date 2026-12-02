@@ -3,7 +3,7 @@ import { z } from "zod";
 import * as db from "./db.js";
 import { loadProfile, saveProfile, loadResume, saveResume, profileStatus } from "./profile.js";
 import { importResume } from "./resume-import.js";
-import { listMatches } from "./match.js";
+import { listMatches, searchEligibleJobs } from "./match.js";
 import { tailoringBrief, savePack, loadPack } from "./tailor.js";
 import { inspectForm, fillForm, submitForm, closeBrowser } from "./apply/engine.js";
 import { saveJob, updateStatus, pipeline } from "./track.js";
@@ -40,8 +40,10 @@ const fail = (e: unknown) => ({ content: [{ type: "text" as const, text: `Error:
 function brief(j: Job, chars = 280) {
   return {
     id: j.id, title: j.title, company: j.company, location: j.location, remote: j.remote,
-    salary: j.salaryMin || j.salaryMax ? `${j.salaryCurrency ?? ""} ${j.salaryMin ?? "?"}-${j.salaryMax ?? "?"}`.trim() : undefined,
-    posted: j.postedAt?.slice(0, 10), url: j.url,
+    salary: j.salaryMin || j.salaryMax
+      ? `${j.salaryCurrency ?? ""} ${j.salaryMin ?? "?"}-${j.salaryMax ?? "?"}${j.salaryPeriod ? ` per ${j.salaryPeriod}` : ""}`.trim()
+      : undefined,
+    posted: j.postedAt?.slice(0, 10), validThrough: j.validThrough, language: j.language, url: j.url,
     snippet: j.description.slice(0, chars) + (j.description.length > chars ? "..." : ""),
   };
 }
@@ -114,7 +116,7 @@ export function registerTools(server: McpServer): void {
 
   server.registerTool("search_jobs", {
     title: "Search jobs",
-    description: "Full-text search over the local index of open roles, with filters.",
+    description: "Full-text search over eligible open roles in the local index, with filters.",
     inputSchema: {
       query: z.string().optional().describe("Words to match in title, company, location, description"),
       company: z.string().optional(), location: z.string().optional(),
@@ -124,9 +126,9 @@ export function registerTools(server: McpServer): void {
     },
     annotations: RO,
   }, wrap((f) => {
-    const r = db.searchJobs(f);
+    const { total, jobs } = searchEligibleJobs(f);
     const rows = appliedRows();
-    return { total: r.total, jobs: r.jobs.map(j => ({ ...brief(j), ...priorFields(j, rows) })) };
+    return { total, jobs: jobs.map(j => ({ ...brief(j), ...priorFields(j, rows) })) };
   }));
 
   server.registerTool("get_job", {

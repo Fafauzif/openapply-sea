@@ -1,10 +1,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { texEngine } from "../src/pdf.js";
 
 const home = mkdtempSync(join(tmpdir(), "oa-mcp-"));
 process.env.OPENAPPLY_HOME = home;
@@ -35,14 +36,19 @@ TypeScript, React, SQL
 `);
 
 const client = new Client({ name: "test", version: "0" });
+const packTimeoutMs = 7 * 60_000;
 await client.connect(new StdioClientTransport({
   command: process.execPath, args: ["--import", "tsx", "src/mcp.ts"],
   env: { ...process.env, OPENAPPLY_HOME: home } as Record<string, string>,
 }));
-after(() => client.close());
+after(async () => {
+  try { await client.close(); }
+  finally { db.closeDb(); rmSync(home, { force: true, recursive: true }); }
+});
 
 const call = async (name: string, args: object = {}) => {
-  const r: any = await client.callTool({ name, arguments: args as Record<string, unknown> });
+  const requestOptions = name === "save_application_pack" ? { timeout: packTimeoutMs } : undefined;
+  const r: any = await client.callTool({ name, arguments: args as Record<string, unknown> }, undefined, requestOptions);
   const text = r.content[0].text as string;
   assert.ok(!r.isError, `${name} failed: ${text}`);
   return JSON.parse(text);
@@ -70,7 +76,7 @@ test("lists the full toolset and instructions", async () => {
   assert.ok((due.inputSchema.properties as Record<string, unknown>).draft_days, "draft_days is a tool input");
 });
 
-test("setup -> search -> brief -> pack -> track", async () => {
+test("setup -> search -> brief -> pack -> track", { timeout: packTimeoutMs + 60_000 }, async () => {
   const start = await call("get_started");
   assert.equal(start.profile.hasResume, false);
 
@@ -96,6 +102,10 @@ test("setup -> search -> brief -> pack -> track", async () => {
   assert.ok(pack.warnings.some((w: string) => w.includes("40")), "truth guard catches invented number");
   assert.ok(pack.warnings.some((w: string) => w.startsWith("Voice:")), "voice guard catches cliche");
   assert.ok(existsSync(pack.resumePdf));
+  assert.ok(existsSync(pack.coverLetterPdf));
+  if (texEngine()) {
+    assert.ok(!pack.warnings.some((warning: string) => /without LaTeX/.test(warning)), pack.warnings.join("\n"));
+  }
 
   const blocked: any = await client.callTool({ name: "submit_application", arguments: { job_id: JOB, confirmation_code: "WRONG" } });
   assert.equal(blocked.isError, true, "submit refuses without a filled form and valid code");

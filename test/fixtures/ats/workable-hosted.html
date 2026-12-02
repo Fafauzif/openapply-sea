@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><title>Workable application fixture</title></head><body>
+<form data-ui="application-form" id="candidate" method="post">
+  <section id="details">
+    <h1>Candidate details</h1>
+    <div data-ui="form-field"><label for="first">First name</label><input id="first" required></div>
+    <div data-ui="form-field" data-required="true">
+      <div data-ui="resume-dropzone" aria-label="Upload Resume"><span>Upload Resume</span><input id="resume" type="file" accept="application/pdf" required hidden></div>
+      <output id="upload-status" aria-live="polite"></output>
+    </div>
+    <fieldset data-ui="form-field">
+      <legend>Have you completed a training course?</legend>
+      <label><input type="radio" name="course" value="yes" required>Yes</label>
+      <label><input type="radio" name="course" value="no" required>No</label>
+    </fieldset>
+    <div data-ui="form-field" id="course-details" hidden>
+      <label for="training">Describe a training activity and what you learned</label>
+      <textarea id="training" required></textarea>
+    </div>
+    <button type="button" data-ui="application-next">Continue</button>
+  </section>
+  <section id="review" hidden><h2>Review application</h2>
+    <p id="review-resume"></p><button type="submit" data-ui="application-submit">Submit Application</button>
+  </section>
+</form>
+<script>
+  const form = document.querySelector('#candidate');
+  const resume = document.querySelector('#resume');
+  window.fixtureSubmitted = false;
+  window.fixtureAdvanced = false;
+  form.addEventListener('submit', event => { event.preventDefault(); window.fixtureSubmitted = true; });
+  form.addEventListener('change', event => {
+    if (event.target.name === 'course') {
+      document.querySelector('#course-details').hidden = event.target.value !== 'yes';
+    }
+  });
+  resume.addEventListener('change', () => {
+    const selectedName = resume.files[0]?.name ?? '';
+    window.setTimeout(() => {
+      if (new URL(location.href).searchParams.get('drop') === '1') resume.value = '';
+      document.querySelector('#upload-status').textContent = selectedName;
+    }, 120);
+  });
+  form.querySelector('[data-ui="application-next"]').addEventListener('click', () => {
+    window.fixtureAdvanced = true;
+    document.querySelector('#review-resume').textContent = resume.files[0]?.name ?? '';
+    document.querySelector('#details').hidden = true;
+    document.querySelector('#review').hidden = false;
+  });
+</script>
+</body></html>

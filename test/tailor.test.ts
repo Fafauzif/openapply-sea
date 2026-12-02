@@ -12,7 +12,7 @@ const db = await import("../src/db.js");
 const profile = await import("../src/profile.js");
 const imp = await import("../src/resume-import.js");
 const tailor = await import("../src/tailor.js");
-const { closePdfBrowser } = await import("../src/pdf.js");
+const { closePdfBrowser, texEngine } = await import("../src/pdf.js");
 after(() => closePdfBrowser());
 
 const JOB = "greenhouse:globex:1";
@@ -125,6 +125,7 @@ test("updatePack merges dashboard edits, keeps the resume file and flags, re-che
 test("without a TeX engine the cover letter falls back to the HTML renderer with a warning, on save and on edit", async () => {
   const id = "greenhouse:globex:4";
   db.upsertJobs([{ id, ats: "greenhouse", boardSlug: "globex", company: "Globex", title: "T", location: "NYC", remote: false, description: "x", url: "u", applyUrl: "u" }]);
+  const originalTex = process.env.OPENAPPLY_TEX;
   process.env.OPENAPPLY_TEX = "off";
   try {
     const pack = await tailor.savePack(id, { resume: master, coverLetter: "Dear Globex,\n\nShort and true.\n\nJane Doe", answers: { "Start date?": "Two weeks" } });
@@ -135,10 +136,13 @@ test("without a TeX engine the cover letter falls back to the HTML renderer with
     process.env.OPENAPPLY_TEX = "/nonexistent/tectonic";
     const edited = await tailor.updatePack(id, { coverLetter: "Dear Globex,\n\nStill short.\n\nJane Doe" });
     assert.equal(edited.warnings.filter(w => /without LaTeX/.test(w)).length, 1, edited.warnings.join("\n"));
-  } finally { delete process.env.OPENAPPLY_TEX; }
+  } finally {
+    if (originalTex === undefined) delete process.env.OPENAPPLY_TEX;
+    else process.env.OPENAPPLY_TEX = originalTex;
+  }
 });
 
-test("a letter with a glyph Latin Modern lacks falls back to the HTML renderer with a warning naming it", async () => {
+test("a letter with a glyph Latin Modern lacks falls back to the HTML renderer with a warning naming it", { skip: !texEngine() && "no TeX engine on this machine" }, async () => {
   const id = "greenhouse:globex:7";
   db.upsertJobs([{ id, ats: "greenhouse", boardSlug: "globex", company: "Globex", title: "T", location: "NYC", remote: false, description: "x", url: "u", applyUrl: "u" }]);
   const pack = await tailor.savePack(id, { resume: master, coverLetter: "Dear Globex,\n\nShipped it \u{1F680} on time.\n\nJane Doe" });

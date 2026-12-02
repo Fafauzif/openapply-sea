@@ -4,11 +4,12 @@
  * Lever (the public apply page's HTML); every failure resolves undefined and callers fall back to guessing.
  */
 import { isLever } from "./apply/detect.js";
+import { inferJurisdiction } from "./apply/fieldmap.js";
 import { kvGetJson, kvSetJson } from "./db.js";
 import { postingId } from "./details.js";
 import { getJson, str, USER_AGENT } from "./sources/http.js";
 import { decodeEntities } from "./text.js";
-import type { FormField, Job } from "./types.js";
+import type { FormField, Job, Profile } from "./types.js";
 
 const TTL_MS = 12 * 3600_000; // forms rarely change between drafting a pack and filling it; the fill reads the live form anyway
 const cacheKey = (jobId: string) => `formq:${jobId}`;
@@ -84,10 +85,11 @@ function lever(html: string): FormField[] {
     const group = controls.filter(c => attr(c, "name") === key);
     const options = tag === "select" ? [...first.matchAll(/<option\b[^>]*>([\s\S]*?)<\/option>/gi)].map(m => plain(m[1])).filter(Boolean)
       : kind === "radio" || kind === "checkbox" ? group.filter(c => attr(c, "type")?.toLowerCase() === kind).map(c => plain(attr(c, "value") ?? "")).filter(Boolean) : [];
+    const precision = kind === "month" || /^(?:mm\/yyyy|yyyy-mm)$/i.test(attr(first, "placeholder")?.trim() ?? "");
     const type: FormField["type"] = tag === "textarea" ? "textarea" : tag === "select" || kind === "radio" ? "select" : kind === "checkbox" ? "checkbox"
-      : kind === "file" ? "file" : (["email", "tel", "url", "number", "date"] as const).find(t => t === kind) ?? "text";
+      : kind === "file" ? "file" : precision ? "date" : (["email", "tel", "url", "number", "date"] as const).find(t => t === kind) ?? "text";
     const required = /class="required"/.test(labelHtml) || /\srequired(?=[\s=>/])/.test(first);
-    out.push({ key, label, type, required, ...(options.length ? { options } : {}) });
+    out.push({ key, label, type, required, ...(options.length ? { options } : {}), ...(precision && type === "date" ? { datePrecision: "month" } : {}) });
   }
   return out;
 }
@@ -126,4 +128,63 @@ export async function formQuestions(job: Job): Promise<FormField[] | undefined> 
   } catch {
     return undefined;
   }
+}
+
+/** Localized drafting hints for boards with no public form schema. */
+export function applicationQuestionHints(job: Job, lang: "en" | "id", profile?: Profile): string[] {
+  const jurisdiction = inferJurisdiction("", job);
+  const { en, id } = {
+    US: { en: "the United States", id: "Amerika Serikat" },
+    ID: { en: "Indonesia", id: "Indonesia" },
+    SG: { en: "Singapore", id: "Singapura" },
+  }[jurisdiction ?? "ID"];
+  const auth = jurisdiction === "US" ? "profile.workAuthorizedUS" : `profile.workAuthByCountry.${jurisdiction}`;
+  const sponsor = jurisdiction === "US" ? "profile.needsSponsorship" : `profile.sponsorshipByCountry.${jurisdiction}`;
+  const mentionsVisa = /\b(sponsor(?:ship)?|visa|izin kerja)\b/i.test(job.description);
+  const earlyCareer = /\b(intern(?:ship)?|magang|graduate program(?:me)?|management trainee)\b/i.test(job.title);
+  const saved = Object.keys(profile?.savedAnswers ?? {});
+  if (lang === "id") return [
+    `Mengapa Anda tertarik bekerja di ${job.company}?`,
+    "Pengalaman apa yang paling relevan dengan posisi ini?",
+    ...(jurisdiction ? [
+      `Apakah Anda memiliki izin untuk bekerja di ${id}? (${auth})`,
+      `Apakah Anda memerlukan sponsor visa kerja di ${id}? (${sponsor})`,
+    ] : []),
+    ...(earlyCareer ? [
+      "Apa status kuliah, semester, IPK dan skala IPK Anda? (profil akademik)",
+      "Apa bulan dan tahun perkiraan kelulusan Anda? Isi tanggal lengkap hanya jika sudah dikonfirmasi.",
+      "Berapa skor TOEFL ITP Anda? Periksa tanggal tes jika diminta.",
+      "Apakah magang ini akan dikonversi menjadi SKS melalui MBKM/MSIB? Konfirmasi sebelum menjawab.",
+      "Berapa lama dan berapa hari per minggu Anda bisa magang? Konfirmasi jadwal terlebih dahulu.",
+      "Berapa uang saku magang bulanan yang Anda harapkan? Ikuti periode dan mata uang yang diminta.",
+    ] : ["Berapa ekspektasi gaji Anda? (profile.salaryExpectation)"]),
+    "Kapan Anda bisa mulai bekerja? (profile.noticePeriod)",
+    "Apakah Anda bersedia pindah domisili? (profile.willingToRelocate)",
+    "Dari mana Anda mengetahui lowongan ini? Gunakan sumber yang sudah dikonfirmasi untuk lowongan ini.",
+    "Tautan LinkedIn, GitHub, dan situs web (profil)",
+    ...(mentionsVisa ? ["Lowongan ini menyebut visa atau sponsor. Periksa apakah jawabannya sesuai dengan profil."] : []),
+    ...saved.map(q => `Jawaban tersimpan: ${q}`),
+  ];
+  return [
+    `Why do you want to work at ${job.company}?`,
+    "Why are you a good fit for this role?",
+    ...(jurisdiction ? [
+      `Are you legally authorized to work in ${en}? (${auth})`,
+      `Will you now or in the future require visa sponsorship in ${en}? (${sponsor})`,
+    ] : []),
+    ...(earlyCareer ? [
+      "What is your enrollment status, semester, GPA and GPA scale? (academic profile)",
+      "What is your expected graduation month and year? Supply a specific day only if confirmed.",
+      "What is your TOEFL ITP score? Check the test date if the form asks for it.",
+      "Does the internship count for academic credit, MBKM, or MSIB? Confirm before answering.",
+      "How long and how many days per week can you intern? Confirm the specific schedule before committing.",
+      "What is your expected monthly internship allowance? Check the requested period and currency.",
+    ] : ["What are your salary expectations? (profile.salaryExpectation)"]),
+    "When can you start? / notice period (profile.noticePeriod)",
+    "Are you willing to relocate? (profile.willingToRelocate)",
+    "How did you hear about this role? Use the confirmed source for this posting.",
+    "LinkedIn, GitHub and website URLs (profile)",
+    ...(mentionsVisa ? ["The posting mentions visa or sponsorship terms: check the answer matches the profile."] : []),
+    ...saved.map(q => `Saved answer available: ${q}`),
+  ];
 }

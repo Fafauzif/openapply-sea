@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Workday application</title></head>
+<body>
+<main data-automation-id="applyFlowPage">
+  <ol aria-label="Application progress">
+    <li aria-current="step">My Information</li><li>Application Questions</li><li>Review</li>
+  </ol>
+  <form id="application" action="/unexpected-submit" method="post"></form>
+</main>
+<script>
+  const mode = new URLSearchParams(location.search).get("mode");
+  const form = document.querySelector("#application");
+  const steps = [...document.querySelectorAll("li")];
+  let progress = 0;
+  window.wizard = { advances: 0, submits: 0, quick: 0, data: {} };
+  const field = (id, label, attributes = "") =>
+    `<div data-automation-id="formField-${id}"><label for="${id}">${label} *</label><input id="${id}" name="${id}" required ${attributes}></div>`;
+  const next = (label, type = "button") => `<button type="${type}" data-automation-id="bottom-navigation-next-button">${label}</button>`;
+  const screens = [
+    `<h1>My Information</h1>${field("fname", "First Name", mode === "invalid" ? 'pattern="[0-9]+"' : "")}${field("email", "Email", 'type="email"')}${next("Save &amp; Continue", mode === "implicit" ? "submit" : "button")}`,
+    `<h1>Application Questions</h1>${field("family", "Last Name", mode === "disabled" ? "disabled" : "")}${["resume", "missing"].includes(mode) ? field("unknown", "Unique workplace credential") : ""}${next("Next")}`,
+    '<h1>Review</h1><p>Check your details before applying.</p>' + (mode === "review-next" ? next("Continue") : next("Submit Application", "submit")),
+  ];
+  function show() {
+    steps.forEach((step, index) => index === progress ? step.setAttribute("aria-current", "step") : step.removeAttribute("aria-current"));
+    form.innerHTML = screens[progress] + '<button type="button" id="quick">Lamar Cepat</button>';
+    if (mode === "ambiguous" && progress === 0) form.insertAdjacentHTML("beforeend", next("Continue"));
+    if (mode === "conflicting" && progress === 0) form.querySelector("button").setAttribute("aria-label", "Submit Application");
+    if (mode === "unknown-widget" && progress === 0) form.insertAdjacentHTML("afterbegin", '<button type="button" role="combobox" aria-required="true">Choose an answer</button>');
+  }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    window.wizard.submits++;
+    if (progress === 2) form.innerHTML = '<h1 data-automation-id="thankYouMessage">Thank you for applying</h1>';
+  });
+  form.addEventListener("click", event => {
+    if (event.target.id === "quick") window.wizard.quick++;
+    if (event.target.type !== "button" || event.target.dataset.automationId !== "bottom-navigation-next-button") return;
+    window.wizard.advances++;
+    if (mode === "nonprogress") return;
+    if (mode === "validation") {
+      form.insertAdjacentHTML("afterbegin", '<p role="alert">Please correct this error before continuing.</p>');
+      return;
+    }
+    Object.assign(window.wizard.data, Object.fromEntries(new FormData(form)));
+    progress++;
+    if (mode === "login" && progress === 1) {
+      form.innerHTML = '<h1>Masuk</h1><input type="file" hidden><label for="pw">Kata Sandi</label><input id="pw" type="password"><button type="submit">Masuk</button>';
+      return;
+    }
+    if (mode === "captcha" && progress === 1) {
+      form.innerHTML = '<h1>Application Questions</h1><iframe title="Verification" srcdoc="&lt;form id=challenge-form&gt;&lt;h1&gt;Verify&lt;/h1&gt;&lt;/form&gt;"></iframe>';
+      return;
+    }
+    show();
+  });
+  show();
+</script>
+</body>
+</html>

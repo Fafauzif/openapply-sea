@@ -4,10 +4,12 @@ import { makeAdapter } from "./common.js";
 export const generic = makeAdapter({
   name: "generic",
   matches: () => true,
+  rescanConditions: true,
   scan: {
-    root: "form",
+    root: "form", strictRoot: true,
     container: "fieldset, .form-group, .field, .form-field, li",
     labelSel: "",
   },
   submitSel: 'form button[type="submit"], form input[type="submit"], button:has-text("Submit")',
+  requireExplicitFinal: true,
 });

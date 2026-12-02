@@ -1,11 +1,12 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { addEvent, getApplication, getJob, kvGet, kvSet } from "./db.js";
 import { draftPrompt, whyUsPrompt } from "./draft-prompt.js";
 import { home, pkgRoot } from "./paths.js";
 import { loadProfile } from "./profile.js";
-import { assertOwnResume, pickResume } from "./resume-track.js";
+import { assertOwnResume, configuredResume, pickResume } from "./resume-track.js";
 import { loadPack, seedCommitments, writePack } from "./tailor.js";
 import type { FillResult, FormInspection, SubmitResult } from "./types.js";
 
@@ -15,19 +16,22 @@ import type { FillResult, FormInspection, SubmitResult } from "./types.js";
  * (`run:<jobId>`) so a reloaded dashboard still sees it. One run per job at a time.
  */
 export type RunKind = "draft" | "whyus" | "fill" | "submit";
-export type RunState = "queued" | "running" | "done" | "failed";
+export type RunState = "queued" | "running" | "done" | "failed" | "login_required" | "needs_human";
 export interface Run {
   kind: RunKind;
   state: RunState;
   startedAt: string;
   endedAt?: string;
   error?: string;
+  message?: string;
   /** Child pid (draft) or server pid (fill): a running run whose owner is gone was interrupted. */
   pid?: number;
   /** Draft only: the base resume track it used (resume-track.ts). */
   track?: string;
   /** Draft only: that track's PDF, which the saved pack must upload. */
   pdf?: string;
+  resumeSha256?: string;
+  explicitResume?: true;
   result?: { filled: number; missing: string[]; warnings: string[]; screenshot?: string };
 }
 
@@ -48,6 +52,7 @@ export interface RunDeps {
 }
 
 const key = (jobId: string) => `run:${jobId}`;
+const pdfHash = (pdf: string) => createHash("sha256").update(readFileSync(pdf)).digest("hex");
 const alive = (pid?: number) => {
   if (!pid) return false;
   try { process.kill(pid, 0); return true; } catch { return false; }
@@ -90,12 +95,17 @@ function finishDraft(jobId: string, run: Run, code: number | null, err?: string)
   const pack = loadPack(jobId);
   const ended = new Date().toISOString();
   if (pack && pack.createdAt >= run.startedAt) {
-    if (run.pdf && basename(pack.resumePdf ?? "") !== basename(run.pdf)) {
+    let matches = !run.pdf || basename(pack.resumePdf ?? "") === basename(run.pdf);
+    if (matches && run.resumeSha256) {
+      try { matches = Boolean(pack.resumePdf && pdfHash(pack.resumePdf) === run.resumeSha256); }
+      catch { matches = false; }
+    }
+    if (!matches && run.pdf) {
       const error = `The pack uploads ${pack.resumePdf ? basename(pack.resumePdf) : "no resume"}, not the ${run.track} resume ${basename(run.pdf)}: redraft it`;
       addEvent(jobId, "draft", `Draft failed: ${error}`);
       return put(jobId, { ...run, state: "failed", endedAt: ended, error });
     }
-    writePack(jobId, { ...pack, needsTailoredCut: true });
+    writePack(jobId, { ...pack, ...(run.track && run.pdf && matches && { resumeTrack: run.track }), needsTailoredCut: true });
     seedCommitments(jobId);
     addEvent(jobId, "draft", run.track ? `${DRAFTED_EVENT}: ${run.track} resume` : DRAFTED_EVENT);
     return put(jobId, { ...run, state: "done", endedAt: ended, error: undefined });
@@ -117,15 +127,35 @@ function spawnClaude(jobId: string, tag: string, prompt: string, tools: string[]
   const mcpConfig = join(dir, `${safe}.mcp.json`);
   writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { openapply: { command: "node", args: [join(pkgRoot, "dist", "mcp.js")] } } }));
   const args = [
-    "-p", prompt,
     "--model", "sonnet",
     "--strict-mcp-config", "--mcp-config", mcpConfig,
     "--allowedTools", tools.join(","),
     "--output-format", "json",
   ];
   const out = openSync(join(dir, `${safe}.out.json`), "w");
-  const errFd = openSync(join(dir, `${safe}.err.log`), "w");
-  const child = (deps.spawn ?? nodeSpawn)(CLAUDE_BIN, args, { detached: true, stdio: ["ignore", out, errFd], env: process.env, cwd: dir });
+  let errFd: number | undefined;
+  let child: ChildProcess;
+  try {
+    errFd = openSync(join(dir, `${safe}.err.log`), "w");
+    const opts = { detached: true, env: process.env, cwd: dir };
+    if (deps.spawn || process.platform !== "win32") {
+      child = (deps.spawn ?? nodeSpawn)(CLAUDE_BIN, ["-p", prompt, ...args], { ...opts, stdio: ["ignore", out, errFd] });
+    } else {
+      // CMD is needed for npm's claude.cmd shim. Keep the prompt and absolute MCP path out of its command line.
+      if (/["%!^&|<>\u0000-\u001f]/u.test(CLAUDE_BIN)) throw new Error("OPENAPPLY_CLAUDE_BIN must be a Windows command or executable path without shell metacharacters");
+      args[args.indexOf("--mcp-config") + 1] = `./${safe}.mcp.json`;
+      const command = [`"${CLAUDE_BIN}"`, "-p", ...args].join(" ");
+      child = nodeSpawn(command, {
+        ...opts, shell: process.platform === "win32", windowsHide: true, stdio: ["pipe", out, errFd],
+      });
+      // The child exit/error handler below reports a launch failure, including when stdin closed early.
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(prompt);
+    }
+  } finally {
+    closeSync(out);
+    if (errFd !== undefined) closeSync(errFd);
+  }
   child.on("error", e => settle(null, e.message));
   child.on("exit", code => {
     let err: string | undefined;
@@ -140,13 +170,17 @@ function spawnClaude(jobId: string, tag: string, prompt: string, tools: string[]
 }
 
 /** Start a detached `claude -p` that writes the pack through the OpenApply MCP tools. */
-export function startDraft(jobId: string, deps: RunDeps = {}): Run {
+export function startDraft(jobId: string, deps: RunDeps = {}, resumeTrack?: string): Run {
   let run = begin(jobId, "draft");
   try {
-    const pick = pickResume(loadProfile(), getJob(jobId)!);
+    const profile = loadProfile();
+    const pick = resumeTrack === undefined ? pickResume(profile, getJob(jobId)!) : configuredResume(profile, resumeTrack);
+    if (resumeTrack !== undefined && !pick) throw new Error(`Unknown resume track: ${resumeTrack}`);
     if (!pick) throw new Error("Set profile.resumePdf (or profile.resumes and defaultResume) to your base resume PDF first.");
     if (!existsSync(pick.pdf)) throw new Error(`Resume PDF for the ${pick.track} track not found: ${pick.pdf}`);
-    run = { ...run, track: pick.track, pdf: pick.pdf };
+    run = { ...run, track: pick.track, pdf: pick.pdf, resumeSha256: pdfHash(pick.pdf),
+      ...(resumeTrack !== undefined && { explicitResume: true }) };
+    if (run.explicitResume) put(jobId, { ...run, pid: process.pid });
     const r = run;
     const child = spawnClaude(jobId, "", draftPrompt(jobId, pick.pdf, pick.track, pick.reason), DRAFT_TOOLS, deps, (code, err) => finishDraft(jobId, r, code, err));
     return put(jobId, { ...run, state: "running", pid: child.pid });
@@ -196,23 +230,37 @@ export function startWhyUs(jobId: string, question?: string, deps: RunDeps = {})
 export function startFill(jobId: string, deps: RunDeps = {}, force = false): { run: Run; settled: Promise<Run> } {
   if (!loadPack(jobId)) throw new Error(`No pack for ${jobId}: draft one first.`);
   const status = getApplication(jobId)?.status;
-  if (status !== "drafted") throw new Error(`Cannot fill ${jobId}: status is ${status ? `"${status}"` : "none"}, expected "drafted".`);
+  if (status !== "drafted" && status !== "needs_human") throw new Error(`Cannot fill ${jobId}: status is ${status ? `"${status}"` : "none"}, expected "drafted".`);
   const run = put(jobId, { ...begin(jobId, "fill"), state: "running", pid: process.pid });
   const settled = (async () => {
-    const engine = deps.inspect && deps.fill ? null : await import("./apply/engine.js");
-    const inspect = deps.inspect ?? engine!.inspectForm;
-    // No answer overrides: the engine reads the pack under the job lock, after any edit still being written.
-    const fill = deps.fill ?? ((id: string) => engine!.fillForm(id, {}, false, force));
     try {
+      const engine = deps.inspect && deps.fill ? null : await import("./apply/engine.js");
+      const inspect = deps.inspect ?? engine!.inspectForm;
+      // No answer overrides: the engine reads the pack under the job lock, after any edit still being written.
+      const fill = deps.fill ?? ((id: string) => engine!.fillForm(id, {}, false, force));
       assertOwnResume(jobId); // before the browser opens the employer's form
       const ins = await inspect(jobId);
       const r = await fill(jobId);
+      if (r.status === "login_required") {
+        return put(jobId, {
+          ...run,
+          state: "login_required",
+          endedAt: new Date().toISOString(),
+          message: r.message,
+        });
+      }
       const missing = r.blanks;
       const warnings = [
         ...r.skipped.filter(s => s.reason.startsWith("fill failed") || s.key === "captcha").map(s => `${s.label}: ${s.reason}`),
         ...(r.captchaDetected || ins.captchaDetected ? ["CAPTCHA on the form: finish it yourself in the browser window"] : []),
       ];
-      return put(jobId, { ...run, state: "done", endedAt: new Date().toISOString(), result: { filled: r.filled.length, missing, warnings, screenshot: r.screenshot } });
+      return put(jobId, {
+        ...run,
+        state: r.status === "needs_human" ? "needs_human" : "done",
+        endedAt: new Date().toISOString(),
+        message: r.message,
+        result: { filled: r.filled.length, missing, warnings, screenshot: r.screenshot },
+      });
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       addEvent(jobId, "fill", `Fill failed: ${error}`);

@@ -83,6 +83,7 @@ before(async () => {
     location: "Brooklyn, NY", linkedin: "https://linkedin.com/in/test-person", github: "https://github.com/test-person",
     website: "https://test.example.com", workAuthorizedUS: true, needsSponsorship: false,
     education: [{ school: "Riverside University", degree: "Bachelor's Degree", discipline: "Information Systems", endYear: 2023 }],
+    savedAnswers: { Country: "United States +1" },
   }));
   writeFileSync(paths.resume, JSON.stringify({
     name: "Test Person", contact: { email: "test@example.com" }, education: [],
@@ -95,7 +96,12 @@ before(async () => {
     writeFileSync(join(dir, "cover-letter.pdf"), PDF);
     writeFileSync(join(dir, "pack.json"), JSON.stringify({
       jobId: id, resume: { name: "Test Person", contact: {}, experience: [], education: [] },
-      answers: { "Why Acme?": "I build agents that ship.", "Why do you want to work at Acme?": "I build agents that ship.", [START]: "1-2 weeks" },
+      answers: {
+        "Why Acme?": "I build agents that ship.", "Why do you want to work at Acme?": "I build agents that ship.", [START]: "1-2 weeks",
+        "How did you hear about this job?": "Company Website",
+        "Please tell us how you heard about this opportunity.": "Company Website",
+        "How did you hear about this opportunity? (select all that apply)": "Company website",
+      },
       resumePdf: join(dir, "resume.pdf"), coverLetterPdf: join(dir, "cover-letter.pdf"), warnings: [], createdAt: new Date().toISOString(),
     }));
   }
@@ -445,7 +451,8 @@ test("approval is bound to one fill: re-fill, re-inspect, navigation and races a
   const dir = packDir(id);
   writeFileSync(join(dir, "resume.pdf"), PDF);
   writeFileSync(join(dir, "pack.json"), JSON.stringify({
-    jobId: id, resume: { name: "Test Person", contact: {}, experience: [], education: [] }, answers: {},
+    jobId: id, resume: { name: "Test Person", contact: {}, experience: [], education: [] },
+    answers: { "Please tell us how you heard about this opportunity.": "Company Website" },
     resumePdf: join(dir, "resume.pdf"), warnings: [], createdAt: new Date().toISOString(),
   }));
 
@@ -665,7 +672,7 @@ test("lever submit refused by verification: verification_failed, not submitted, 
   writeFileSync(join(dir, "resume.pdf"), PDF);
   writeFileSync(join(dir, "pack.json"), JSON.stringify({
     jobId: id, resume: { name: "Test Person", contact: {}, experience: [], education: [] },
-    answers: { "Why do you want to work at Acme?": "I build agents that ship." },
+    answers: { "Why do you want to work at Acme?": "I build agents that ship.", "Please tell us how you heard about this opportunity.": "Company Website" },
     resumePdf: join(dir, "resume.pdf"), warnings: [], createdAt: new Date().toISOString(),
   }));
   const res = await engine.fillForm(id, { "Language Skill(s) (Check all that apply)": "English" });

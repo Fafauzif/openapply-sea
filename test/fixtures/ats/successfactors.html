@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><title>Lamaran kandidat | SAP SuccessFactors</title></head>
+<body>
+<main>
+  <h1>Lamaran untuk Program Magang</h1>
+  <form id="candidateApplication" method="post" action="/career">
+    <section aria-labelledby="personalData">
+      <h2 id="personalData">Data Pribadi</h2>
+      <div class="sf-field">
+        <label class="field-label" for="firstName">Nama Depan *</label>
+        <input id="firstName" name="firstName" required>
+      </div>
+      <div class="sf-field">
+        <label class="field-label" for="lastName">Nama Belakang *</label>
+        <input id="lastName" name="lastName" required>
+      </div>
+      <div class="sf-field">
+        <label class="field-label" for="emailAddress">Alamat Email *</label>
+        <input id="emailAddress" type="email" name="emailAddress" required>
+      </div>
+      <div class="sf-field">
+        <label class="field-label" for="educationLevel">Pendidikan Terakhir *</label>
+        <select id="educationLevel" name="educationLevel" required>
+          <option value="">Pilih pendidikan</option>
+          <option value="education-007">  Diploma   III * </option>
+          <option value="education-008"> S1 * </option>
+        </select>
+      </div>
+    </section>
+    <section aria-labelledby="attachments">
+      <h2 id="attachments">Dokumen</h2>
+      <div class="sf-field" data-required="true">
+        <div role="button" class="file-dropzone" aria-label="Unggah CV / Resume">
+          <span>Tarik dokumen ke sini</span>
+          <input id="attachment:resume" name="candidateAttachment" type="file" accept=".pdf" required hidden>
+        </div>
+      </div>
+    </section>
+    <button type="button" data-action="next">Save and Continue</button>
+    <button type="submit" data-action="submit" hidden>Kirim Lamaran</button>
+  </form>
+</main>
+<script>
+  document.querySelector('[data-action="next"]').addEventListener("click", event => {
+    document.querySelector("h1").textContent = "Tinjau Lamaran";
+    event.currentTarget.hidden = true;
+    document.querySelector('[data-action="submit"]').hidden = false;
+  });
+</script>
+</body>
+</html>

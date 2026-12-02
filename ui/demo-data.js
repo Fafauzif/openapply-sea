@@ -16,6 +16,11 @@ const PROFILE = {
   linkedin: "https://linkedin.example/in/jordan-reyes",
   github: "https://github.example/jreyes",
   website: "https://jordanreyes.example",
+  resumes: {
+    product: { pdf: "demo-product.pdf", useFor: ["product"] },
+    growth: { pdf: "demo-growth.pdf", useFor: ["growth"] },
+  },
+  defaultResume: "product",
   workAuthorizedUS: true,
   needsSponsorship: false,
   willingToRelocate: false,
@@ -125,7 +130,7 @@ Qualifications
 - Experience with usage-based or seat-based pricing a plus.`;
 
 const JOBS = [
-  J({ ats: "greenhouse", slug: "plumewick", nid: "7012345", company: "Plumewick", title: "Senior Product Manager, Platform", location: "New York, NY or Remote (US)", remote: true, salaryMin: 185000, salaryMax: 215000, h: 30, department: "Product", url: "https://plumewick.example/careers/7012345", description: DESC.plumewick }),
+  J({ ats: "greenhouse", slug: "plumewick", nid: "7012345", company: "Plumewick", title: "Senior Product Manager, Platform", location: "New York, NY or Remote (US)", remote: true, salaryMin: 185000, salaryMax: 215000, salaryPeriod: "year", validThrough: iso(-168).slice(0, 10), h: 30, department: "Product", url: "https://plumewick.example/careers/7012345", description: DESC.plumewick }),
   J({ ats: "lever", slug: "tindlowhealth", nid: "b1e6c0a2-55d1", company: "Tindlow Health", title: "Product Lead, Care Navigation", location: "Remote (US)", remote: true, salaryMin: 190000, salaryMax: 225000, h: 52, department: "Product", url: "https://tindlowhealth.example/careers/b1e6c0a2-55d1", applyUrl: "https://tindlowhealth.example/careers/b1e6c0a2-55d1/apply", description: DESC.halcyon }),
   J({ ats: "ashby", slug: "vantrell", nid: "4f0c2d", company: "Vantrell", title: "Senior Product Manager, Growth", location: "New York, NY", remote: false, salaryMin: 175000, salaryMax: 205000, h: 76, department: "Product", url: "https://vantrell.example/careers/4f0c2d", description: DESC.vantrell }),
   J({ ats: "greenhouse", slug: "quorrim", nid: "5530021", company: "Quorrim", title: "Group Product Manager, Developer Experience", location: "Remote (US, Canada)", remote: true, salaryMin: 210000, salaryMax: 245000, h: 9, department: "Product", url: "https://quorrim.example/careers/5530021", description: generic("Quorrim", "Group Product Manager for Developer Experience", "You will lead three PMs across the CLI, SDKs and docs.") }),
@@ -466,6 +471,15 @@ function similarTitle(a, b) {
 }
 const trunc = (j) => ({ ...j, description: j.description.length > 400 ? j.description.slice(0, 400) + "…" : j.description });
 const ageDays = (j) => (Date.now() - Date.parse(j.postedAt || j.firstSeen)) / 864e5;
+function locationHit(job, q) {
+  const location = job.location.toLowerCase();
+  if (q.location && !location.includes(q.location.toLowerCase())) return false;
+  if (q.remote === "1" || q.region === "remote") return job.remote;
+  const metro = /\b(jakarta|jabodetabek|depok|tangerang|bekasi|bogor|bsd)\b/.test(location);
+  if (q.region === "jakarta") return metro;
+  if (q.region === "indonesia") return metro || /\bindonesia\b/.test(location);
+  return true;
+}
 const textHit = (j, q) => {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const hay = `${j.title} ${j.company} ${j.location} ${j.description}`.toLowerCase();
@@ -477,6 +491,22 @@ export function createDemo() {
   // Which filled forms this (pretend) dashboard still holds open: only those submit on Approve.
   const held = new Set([jid("plumewick")]);
   const runs = {};
+  const checked = new Map();
+  function factReview(id) {
+    const pack = S.packs[id];
+    if (!pack?.warnings?.some(w => !/^voice:/i.test(w))) return undefined;
+    const token = pack.updatedAt || pack.createdAt;
+    return { token, checked: checked.get(id) === token };
+  }
+  function batchReady(id) {
+    const review = factReview(id);
+    const fill = S.fills[id];
+    return S.apps[id]?.status === "filled" && held.has(id) && fill && !fill.blanks?.length
+      && !fill.failed?.length && (!review || review.checked);
+  }
+  function voiceWarnings(message, company) {
+    return message.toLowerCase().includes(company.toLowerCase()) ? [] : ["Voice: Name the firm and a specific reason for the note."];
+  }
   const counts = () => Object.fromEntries(STATUSES.map((s) => [s, Object.values(S.apps).filter((a) => a.status === s).length]));
   const missing = () => {
     const m = [];
@@ -604,7 +634,7 @@ export function createDemo() {
     const u = new URL(rawPath, "http://demo.local");
     const p = u.pathname;
     const q = Object.fromEntries(u.searchParams);
-    const m = p.match(/^\/api\/jobs\/([^/]+)(?:\/(save|status|approve|pack|draft|fill|refill))?$/);
+    const m = p.match(/^\/api\/jobs\/([^/]+)(?:\/(save|status|approve|pack|draft|fill|refill|facts-checked))?$/);
 
     if (method === "GET" && p === "/api/scoreboard") return scoreboard();
     if (method === "GET" && p === "/api/stats") {
@@ -613,9 +643,8 @@ export function createDemo() {
     if (method === "GET" && p === "/api/jobs") {
       let list = JOBS.filter((j) => j.open);
       if (q.q) list = list.filter((j) => textHit(j, q.q));
-      if (q.location) list = list.filter((j) => j.location.toLowerCase().includes(q.location.toLowerCase()));
+      list = list.filter(j => locationHit(j, q));
       if (q.company) list = list.filter((j) => j.company.toLowerCase().includes(q.company.toLowerCase()));
-      if (q.remote === "1") list = list.filter((j) => j.remote);
       if (q.days) list = list.filter((j) => ageDays(j) <= Number(q.days));
       list.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
       const off = Number(q.offset || 0), lim = Number(q.limit || 20);
@@ -623,12 +652,19 @@ export function createDemo() {
     }
     if (method === "GET" && p === "/api/matches") {
       let list = MATCHES.map(([slug, score, reasons]) => ({ job: trunc(byId(jid(slug))), score, reasons, ...priorFields(byId(jid(slug))) }));
+      list = list.filter(r => locationHit(r.job, q));
       if (q.q) list = list.filter((r) => textHit(byId(r.job.id), q.q));
       if (q.days) list = list.filter((r) => ageDays(r.job) <= Number(q.days));
       return list.slice(0, Number(q.limit || 50));
     }
     if (method === "GET" && p === "/api/pipeline") {
-      const items = Object.values(S.apps).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((a) => ({ ...a, job: byId(a.jobId), held: held.has(a.jobId), ...priorFields(byId(a.jobId)) }));
+      const items = Object.values(S.apps).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((a) => {
+        const pack = S.packs[a.jobId];
+        const review = q.review === "1" && a.status === "filled" && pack
+          ? { pack: { warnings: pack.warnings }, screenshot: pack.screenshot, factReview: factReview(a.jobId), batchReady: batchReady(a.jobId) }
+          : undefined;
+        return { ...a, job: byId(a.jobId), held: held.has(a.jobId), run: runs[a.jobId], review, ...priorFields(byId(a.jobId)) };
+      });
       return { counts: counts(), recent: [...S.events].sort((a, b) => b.id - a.id).slice(0, 40), items };
     }
     if (method === "GET" && p === "/api/browser") return { up: true, port: 9333 };
@@ -657,7 +693,7 @@ export function createDemo() {
       if (method === "GET" && !m[2]) {
         // mirrors track.currentFill: only the fill awaiting approval
         const fill = ["filled", "approved"].includes(S.apps[id]?.status) ? S.fills[id] : undefined;
-        return { job, application: S.apps[id], pack: S.packs[id], fill, held: held.has(id), events: S.events.filter((e) => e.jobId === id).sort((a, b) => b.id - a.id), website: WEBSITES[job.boardSlug], ...priorFields(job) };
+        return { job, application: S.apps[id], pack: S.packs[id], factReview: factReview(id), fill, held: held.has(id), run: runs[id], events: S.events.filter((e) => e.jobId === id).sort((a, b) => b.id - a.id), website: WEBSITES[job.boardSlug], ...priorFields(job) };
       }
       if (method === "POST" && (m[2] === "draft" || m[2] === "fill")) {
         // mirrors prior.assertNotDuplicate: the same role already went in under another job id
@@ -700,9 +736,18 @@ export function createDemo() {
         if (pk.coverLetter && /\btodo \([^()\n]{1,30}\)/i.test(pk.coverLetter)) todos.push("Cover letter");
         return { pack: pk, todos, status: S.apps[id]?.status ?? null };
       }
+      if (method === "POST" && m[2] === "facts-checked") {
+        const review = factReview(id);
+        if (!review || review.token !== body?.token) err(409, "The pack changed. Review the current warnings and try again.");
+        checked.set(id, review.token);
+        return factReview(id);
+      }
       if (method === "POST" && m[2] === "approve") {
         const cur = S.apps[id]?.status;
         if (cur !== "filled") err(409, `Can only approve a filled application (this one is ${cur || "not started"}).`);
+        if (!body?.code || body.code !== S.apps[id].confirmationCode) err(409, "Review the current fill and its confirmation code.");
+        const review = factReview(id);
+        if (review && !review.checked) err(409, "Mark the current pack warnings checked before approving.");
         const blanks = S.fills[id]?.blanks || [];
         if (blanks.length) err(400, `Cannot approve ${id}: required fields are blank on the form: ${blanks.join(", ")}`);
         const app = setStatus(id, "approved");
@@ -714,12 +759,39 @@ export function createDemo() {
         return { ...app, held: true, run: runs[id] };
       }
     }
+    if (method === "POST" && p === "/api/review/approve") {
+      return { results: (body?.tickets || []).map(({ jobId, code }) => {
+        try {
+          if (!batchReady(jobId)) err(409, "This form needs attention or is no longer open.");
+          const result = handle("POST", `/api/jobs/${encodeURIComponent(jobId)}/approve`, { code });
+          return { jobId, ok: true, run: result.run };
+        } catch (e) { return { jobId, ok: false, error: e.message }; }
+      }) };
+    }
+    if (method === "GET" && p === "/api/outreach/targets") return Object.keys(WEBSITES).map(slug => ({
+      company: byId(jid(slug)).company, careers_url: WEBSITES[slug], target_outreach_titles: ["Recruiter", "Hiring manager"],
+    }));
     if (method === "GET" && p === "/api/outreach") return [...S.outreach].sort((a, b) => b.lastTouchAt.localeCompare(a.lastTouchAt));
+    if (method === "POST" && p === "/api/outreach") {
+      if (!body?.person?.trim() || !body?.company?.trim() || !body?.message?.trim()) err(400, "Company, contact and message are required.");
+      if (/linkedin/i.test(body.channel) && body.message.trim().length > 300) err(400, "LinkedIn notes allow up to 300 characters.");
+      const now = new Date().toISOString();
+      const draft = { ...body, id: Math.max(0, ...S.outreach.map(o => o.id)) + 1, status: "draft", sentAt: now, lastTouchAt: now, followUps: 0,
+        warnings: voiceWarnings(body.message, body.company) };
+      S.outreach.push(draft);
+      return draft;
+    }
     if (method === "GET" && p === "/api/followups") return followups();
     const om = p.match(/^\/api\/outreach\/(\d+)$/);
     if (method === "POST" && om) {
       const o = S.outreach.find((x) => x.id === Number(om[1]));
       if (!o) err(404, "No outreach with that id");
+      if (typeof body?.message === "string") {
+        if (o.status !== "draft") err(400, "Only draft messages can be edited.");
+        if (!body.message.trim() || (/linkedin/i.test(o.channel) && body.message.trim().length > 300)) err(400, "Enter a message within the channel limit.");
+        o.message = body.message;
+        o.warnings = voiceWarnings(o.message, o.company);
+      }
       const t = new Date().toISOString();
       if (body?.status) o.status = body.status;
       if (body?.followedUp) { o.followUps += 1; o.lastTouchAt = t; }
@@ -728,7 +800,10 @@ export function createDemo() {
     }
     const im = p.match(/^\/api\/intel\/([^/]+)$/);
     if (method === "GET" && im) return intel(decodeURIComponent(im[1]));
-    if (method === "GET" && p === "/api/profile") return { profile: S.profile, resume: S.resume, status: { hasProfile: true, hasResume: true, missing: missing() } };
+    if (method === "GET" && p === "/api/profile") return {
+      profile: S.profile, resume: S.resume, status: { hasProfile: true, hasResume: true, missing: missing() },
+      resumeTracks: Object.entries(S.profile.resumes || {}).map(([track, entry]) => ({ track, filename: entry.pdf, available: true })),
+    };
     if (method === "PUT" && p === "/api/profile") {
       const b = body || {};
       S.profile = { ...S.profile, ...b, targets: { ...S.profile.targets, ...(b.targets || {}) }, eeo: { ...S.profile.eeo, ...(b.eeo || {}) }, savedAnswers: { ...S.profile.savedAnswers, ...(b.savedAnswers || {}) } };

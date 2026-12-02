@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><title>Recruitee application fixture</title></head><body>
+<form data-cy="application-form" method="post">
+  <section id="details">
+    <h1>Education and preferences</h1>
+    <div class="application-form__question"><label for="code">Phone country code</label>
+      <select id="code" required><option value="">Choose country</option><option value="ind">Indonesia (+62)</option><option value="sgp">Singapore (+65)</option></select>
+    </div>
+    <div class="application-form__question"><label for="month">Graduation month</label>
+      <select id="month" required><option value="">Choose month</option><option value="m07">July</option><option value="m08">August</option><option value="m09">September</option></select>
+    </div>
+    <div class="application-form__question"><label for="year">Graduation year</label>
+      <select id="year" required><option value="">Choose year</option><option value="y27">2027</option><option value="y28">2028</option></select>
+    </div>
+    <fieldset data-cy="application-question" data-required="true"><legend>Which teams interest you?</legend>
+      <label><input name="tracks" type="checkbox" value="marketing">Marketing</label>
+      <label><input name="tracks" type="checkbox" value="sustainability">Sustainability</label>
+      <label><input name="tracks" type="checkbox" value="operations">Operations</label>
+    </fieldset>
+    <div class="application-form__question"><label for="resume">Resume</label><input id="resume" type="file" required></div>
+    <button type="button" data-cy="application-next">Next</button>
+  </section>
+  <section id="review" hidden><h2>Application summary</h2><button type="submit" data-cy="application-submit">Send Application</button></section>
+</form>
+<script>
+  const form = document.querySelector('[data-cy="application-form"]');
+  window.fixtureSubmitted = false;
+  form.addEventListener('submit', event => { event.preventDefault(); window.fixtureSubmitted = true; });
+  form.querySelector('[data-cy="application-next"]').addEventListener('click', () => {
+    document.querySelector('#details').hidden = true;
+    document.querySelector('#review').hidden = false;
+  });
+</script>
+</body></html>

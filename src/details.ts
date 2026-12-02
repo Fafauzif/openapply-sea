@@ -10,6 +10,20 @@ import { leverText } from "./sources/lever.js";
 import { recruiteeText } from "./sources/recruitee.js";
 import { workableText } from "./sources/workable.js";
 import { workdayPostingText } from "./sources/workday.js";
+import { successfactorsPostingDetails } from "./sources/successfactors.js";
+import { avaturePostingDetails } from "./sources/avature.js";
+import { breezyPostingDetails } from "./sources/breezyhr.js";
+import { glintsPostingDetails } from "./sources/glints.js";
+import { kalibrrPostingDetails } from "./sources/kalibrr.js";
+import { eightfoldPostingText } from "./sources/eightfold.js";
+import { teamtailorPostingDetails } from "./sources/teamtailor.js";
+import { ripplingPostingDetails } from "./sources/rippling.js";
+import { personioPostingDetails } from "./sources/personio.js";
+import { gemPostingDetails } from "./sources/gem.js";
+import { deallsPostingDetails } from "./sources/dealls.js";
+import { prosplePostingDetails } from "./sources/prosple.js";
+import { oraclePostingDetails } from "./sources/oracle.js";
+import type { PostingDetails } from "./sources/posting-page.js";
 import { escapedHtmlToText, htmlToText } from "./text.js";
 import type { Job } from "./types.js";
 
@@ -44,31 +58,28 @@ export function postingId(job: Job): string {
   return job.id.startsWith(prefix) ? job.id.slice(prefix.length) : job.id.split(":").slice(2).join(":");
 }
 
-/**
- * The complete description of one board posting, from its ATS's public per-posting endpoint.
- * Resolves undefined when the ATS has no per-posting text (feeds). Throws NotFoundError when the posting
- * is gone, and the usual network errors otherwise: getJobFull is the caller that swallows them.
- */
-export async function fetchFullDescription(job: Job): Promise<string | undefined> {
+const textDetails = (description?: string): PostingDetails | undefined => description ? { description } : undefined;
+
+async function fetchPostingDetails(job: Job): Promise<PostingDetails | undefined> {
   const id = postingId(job);
   const slug = job.boardSlug;
   const enc = encodeURIComponent(id);
   switch (job.ats) {
     case "greenhouse": {
       const d = await getJson<any>(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs/${enc}`);
-      return escapedHtmlToText(str(d?.content)) || undefined;
+      return textDetails(escapedHtmlToText(str(d?.content)));
     }
     case "lever":
-      return leverText(await leverPosting(slug, enc)) || undefined;
+      return textDetails(leverText(await leverPosting(slug, enc)));
     case "ashby": {
       const data = await ashbyBoard(slug);
       const j = (Array.isArray(data?.jobs) ? data.jobs : []).find((x: any) => str(x.id) === id && x.isListed !== false);
       if (!j) throw new NotFoundError(`ashby posting ${id} not on board ${slug}`);
-      return str(j.descriptionPlain) || htmlToText(str(j.descriptionHtml)) || undefined;
+      return textDetails(str(j.descriptionPlain) || htmlToText(str(j.descriptionHtml)));
     }
     case "workable": {
       const d = await getJson<any>(`https://apply.workable.com/api/v2/accounts/${slug}/jobs/${enc}`);
-      return workableText(d) || undefined;
+      return textDetails(workableText(d));
     }
     case "recruitee": {
       let offer: any;
@@ -79,22 +90,53 @@ export async function fetchFullDescription(job: Job): Promise<string | undefined
         offer = (Array.isArray(list?.offers) ? list.offers : []).find((o: any) => str(o.id) === id);
         if (!offer) throw new NotFoundError(`recruitee offer ${id} not on ${slug}`);
       }
-      return recruiteeText(offer) || undefined;
+      return textDetails(recruiteeText(offer));
     }
     case "smartrecruiters": {
       const d = await getJson<any>(`https://api.smartrecruiters.com/v1/companies/${slug}/postings/${enc}`);
       const sections = d?.jobAd?.sections ?? {};
-      return ["companyDescription", "jobDescription", "qualifications", "additionalInformation"]
+      return textDetails(["companyDescription", "jobDescription", "qualifications", "additionalInformation"]
         .map(k => {
           const body = htmlToText(str(sections[k]?.text));
           return body ? `${str(sections[k]?.title)}\n${body}`.trim() : "";
-        }).filter(Boolean).join("\n\n") || undefined;
+        }).filter(Boolean).join("\n\n"));
     }
     case "workday":
-      return workdayPostingText(slug, id, job.url);
+      return textDetails(await workdayPostingText(slug, id, job.url));
+    case "successfactors":
+      return successfactorsPostingDetails(job.url);
+    case "avature":
+      return avaturePostingDetails(job.url);
+    case "breezyhr":
+      return breezyPostingDetails(job.url);
+    case "glints":
+      return glintsPostingDetails(job.url);
+    case "kalibrr":
+      return kalibrrPostingDetails(slug, id, job.url);
+    case "eightfold":
+      return textDetails(await eightfoldPostingText(slug, id));
+    case "teamtailor":
+      return teamtailorPostingDetails(slug, job.url);
+    case "rippling":
+      return ripplingPostingDetails(slug, id);
+    case "personio":
+      return personioPostingDetails(slug, id);
+    case "gem":
+      return gemPostingDetails(slug, id);
+    case "dealls":
+      return deallsPostingDetails(job.url);
+    case "prosple":
+      return prosplePostingDetails(job.url);
+    case "oracle":
+      return oraclePostingDetails(slug, id);
     default:
       return undefined;
   }
+}
+
+/** The full posting text from the ATS. Network errors, including NotFoundError, propagate. */
+export async function fetchFullDescription(job: Job): Promise<string | undefined> {
+  return (await fetchPostingDetails(job))?.description;
 }
 
 /**
@@ -104,12 +146,17 @@ export async function fetchFullDescription(job: Job): Promise<string | undefined
  */
 export async function getJobFull(id: string): Promise<Job | undefined> {
   const job = getJob(id);
-  if (!job || job.descriptionComplete || !(job.ats in BOARD_SOURCES)) return job;
+  // Exa snippets point to arbitrary sites. No single posting schema can hydrate those snippets.
+  if (!job || job.descriptionComplete || (!(job.ats in BOARD_SOURCES) && job.ats !== "glints")) return job;
   try {
-    const text = await fetchFullDescription(job);
-    if (!text) return job;
-    setFullDescription(id, text);
-    return { ...job, description: text, descriptionComplete: true };
+    const detail = await fetchPostingDetails(job);
+    if (!detail) return job;
+    const { description, language, validThrough } = detail;
+    setFullDescription(id, description, { language, validThrough });
+    return {
+      ...job, description, descriptionComplete: true,
+      language: language ?? job.language, validThrough: validThrough ?? job.validThrough,
+    };
   } catch (e) {
     if (e instanceof NotFoundError) { closeJob(id); return { ...job, open: false }; }
     return job;

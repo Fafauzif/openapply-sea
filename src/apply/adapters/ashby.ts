@@ -52,17 +52,30 @@ async function saved(s: Saves): Promise<void> {
 
 /** An upload Ashby started must be filed on the form; the same file set again starts none. */
 async function fillUpload(page: Page, field: FormField, value: string): Promise<void> {
-  const filed = page.waitForRequest(r => UPLOAD.test(r.url()), { timeout: 300 }).then(
-    () => page.waitForResponse(r => FILE_SAVE.test(r.url()), { timeout: 60_000 }).then(r => r.ok(), () => false),
-    () => true);
-  await fillField(page, field, value);
-  if (!(await filed)) throw new Error("Ashby did not file this upload on the form (the submit would say it is missing)");
+  const started = new AbortController();
+  const filed = new AbortController();
+  const sent = page.waitForRequest(r => UPLOAD.test(r.url()), { timeout: 900, signal: started.signal }).then(() => true, () => false);
+  // Listen for the save before attaching; a fast reply must not race with the handle request.
+  const saved = page.waitForResponse(r => FILE_SAVE.test(r.url()), { timeout: 60_000, signal: filed.signal }).then(async r => {
+    if (!r.ok()) return false;
+    const body = await r.json().catch(() => undefined);
+    return !!body?.data && !body.errors?.length;
+  }, () => false);
+  try {
+    await fillField(page, field, value);
+    if (await sent && !(await saved)) throw new Error("Ashby did not confirm this file on the application");
+  } finally {
+    started.abort();
+    filed.abort();
+  }
 }
 
 /** Ashby: .ashby-application-form-field-entry rows, yes/no buttons, async location combobox, EEO survey radios. */
 export const ashby = makeAdapter({
   name: "ashby",
   matches: isAshby,
+  rescanConditions: true,
+  requireExplicitFinal: true,
   applyUrl(job: Job) {
     const u = job.applyUrl || job.url;
     return isAshby(u) && !/\/application\/?$/.test(u) ? `${u.replace(/\/$/, "")}/application` : u;
@@ -71,12 +84,16 @@ export const ashby = makeAdapter({
     watchSaves(page); // before the scan, which opens comboboxes
     // The posting opens on the overview tab on some boards.
     const tab = page.locator("#job-application-form");
-    if (await tab.count()) await tab.first().click().catch(() => {});
+    if (await tab.count() && !(await page.locator(".ashby-application-form-field-entry").first().isVisible())) {
+      const destination = await tab.first().evaluate(el => el.tagName === "A" && el.getAttribute("href")?.startsWith("#") ||
+        el instanceof HTMLButtonElement && el.type === "button" && !el.form && el.getAttribute("role") === "tab");
+      if (destination) await tab.first().click().catch(() => {});
+    }
     // The form body is fetched after load ("Fetching application form").
     await page.locator(".ashby-application-form-field-entry").first().waitFor({ timeout: 20_000 }).catch(() => {});
   },
   scan: {
-    root: "#form, .ashby-application-form-container",
+    root: "#form, .ashby-application-form-container", strictRoot: true,
     container: ".ashby-application-form-field-entry, fieldset.ashby-application-form-input-radio-group, fieldset.ashby-application-form-input-checkbox-group",
     labelSel: ".ashby-application-form-question-title",
     skip: "[class*='ashby-application-form-autofill'], [name='communicationConsent']",

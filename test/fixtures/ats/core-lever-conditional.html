@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Synthetic Lever application</title>
+<form id="application-form">
+  <h1>Application review</h1>
+  <ul>
+    <li class="application-question">
+      <label class="application-label" for="resume">Resume/CV *</label>
+      <input id="resume" type="file" accept="application/pdf" hidden>
+      <label for="resume">Attach</label><span id="filename"></span>
+    </li>
+    <li class="application-question">
+      <label class="application-label" for="gpa">Current GPA</label>
+      <input id="gpa" type="number" min="0" max="4" step="0.01" required>
+    </li>
+    <li class="application-question">
+      <label class="application-label" for="scale">GPA Scale</label>
+      <input id="scale" inputmode="decimal" required>
+    </li>
+    <li class="application-question">
+      <span class="application-label">Which research methods have you used?</span>
+      <label><input type="checkbox" name="method" value="Survey">Survey</label>
+      <label><input type="checkbox" name="method" value="Interview">Interview</label>
+      <label><input type="checkbox" name="method" value="Field experiment" checked>Field experiment</label>
+    </li>
+  </ul>
+  <button id="btn-submit" type="submit" data-qa="btn-submit">Submit application</button>
+</form>
+<script>
+  window.fixtureSubmits = 0;
+  document.getElementById('application-form').addEventListener('submit', event => {
+    event.preventDefault();
+    window.fixtureSubmits++;
+  });
+  const resume = document.getElementById('resume');
+  resume.addEventListener('change', () => {
+    setTimeout(() => {
+      document.getElementById('filename').textContent = resume.files[0]?.name ?? '';
+      if (new URLSearchParams(location.search).has('discard')) resume.value = '';
+    }, 140);
+  });
+</script>
+</html>

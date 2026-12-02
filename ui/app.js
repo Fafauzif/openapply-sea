@@ -18,6 +18,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const enc = encodeURIComponent;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const enterShortcut = html`<kbd>${/Mac|iPhone|iPad/i.test(navigator.userAgentData?.platform || navigator.platform) ? "⌘" : "Ctrl"}</kbd> <kbd>↵</kbd>`;
 
 const ICON = {
   today: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>',
@@ -50,6 +51,7 @@ const S = {
   followups: [],
   drafts: [],
   profileData: null,
+  storyBank: { stories: [], query: "", error: "", loading: false, version: 0 },
   route: { name: "", params: {} },
   sel: 0,
   renderId: 0,
@@ -58,12 +60,14 @@ const S = {
   cache: new Map(),
   packSaves: new Map(), // jobId -> the pack save chain still queued or in flight
   packFailed: new Map(), // jobId -> { error, answers, coverLetter }: edits whose save failed after their drawer closed
-  mf: { q: "", remote: false, days: "" },
-  sf: { location: "", remote: false, days: "", offset: 0 },
+  mf: { q: "", location: "", region: "", days: "" },
+  sf: { location: "", region: "", days: "", offset: 0 },
   pipeFilter: null,
   reviewItems: [],
   reviewSel: 0,
+  reviewSelected: new Map(),
   outFilter: "all",
+  outreachEdits: new Map(),
   blocked: new Map(), // jobId -> { kind, priors }: a draft or fill the server refused as a repeat application
   historyOpen: false,
   browser: null, // { up, port }: whether the fill browser (where filled forms are held) answers
@@ -137,22 +141,125 @@ const short = (t) => (t ? ago(t).replace(" ago", "") : "");
 const daysSince = (t) => (t ? (Date.now() - Date.parse(t)) / 864e5 : Infinity);
 const fmtN = (n) => (typeof n === "number" ? n.toLocaleString("en-US") : n ?? "0");
 const plural = (n, one, many = one + "s") => `${fmtN(n)} ${n === 1 ? one : many}`;
-function money(n, cur = "USD") {
-  if (n == null) return "";
-  const sym = { USD: "$", EUR: "€", GBP: "£", CAD: "C$", AUD: "A$" }[cur || "USD"];
-  const v = n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
-  return sym ? sym + v : `${v} ${cur}`;
+function money(n, cur) {
+  const code = typeof cur === "string" ? cur.toUpperCase() : "";
+  const precision = { maximumFractionDigits: 20 };
+  if (code === "IDR") return n >= 1e6 && n % 1e4 === 0 ? `Rp ${n / 1e6}jt` : `Rp ${n.toLocaleString("id-ID", precision)}`;
+  const sym = { USD: "$", EUR: "€", GBP: "£", CAD: "C$", AUD: "A$" }[code];
+  const amount = sym && n >= 1000 && n % 10 === 0 ? `${n / 1000}k` : n.toLocaleString("en-US", precision);
+  return sym ? sym + amount : [amount, code].filter(Boolean).join(" ");
 }
 function salary(j) {
-  if (!j || (!j.salaryMin && !j.salaryMax)) return null;
-  if (j.salaryMin && j.salaryMax && j.salaryMin !== j.salaryMax) return `${money(j.salaryMin, j.salaryCurrency)}–${money(j.salaryMax, j.salaryCurrency)}`;
-  return money(j.salaryMin || j.salaryMax, j.salaryCurrency);
+  const bounds = [...new Set([j?.salaryMin, j?.salaryMax].filter(n => Number.isFinite(n) && n > 0))];
+  if (!bounds.length) return null;
+  const amount = bounds.map(n => money(n, j.salaryCurrency)).join("–");
+  const period = { month: "mo", year: "yr", hour: "hr" }[j.salaryPeriod];
+  return period ? `${amount}/${period}` : amount;
+}
+function deadline(j) {
+  const value = j?.validThrough;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const timed = value.includes("T") && !/T00:00:00(?:\.0+)?Z$/.test(value);
+  const label = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", ...(timed ? { timeStyle: "long" } : {}), timeZone: "UTC" }).format(date);
+  return html`<time datetime="${value}" title="${value}">${label}</time>`;
 }
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const basename = (p) => String(p || "").split(/[\\/]/).pop();
 const human = (k) => String(k).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_.]/g, " ").toLowerCase();
 const score100 = (s) => Math.max(0, Math.min(100, Math.round(typeof s === "number" ? (s <= 1 ? s * 100 : s) : 0)));
 const firstName = () => S.profileData?.profile?.firstName || "";
+
+function portfolioLink(website) {
+  if (typeof website !== "string" || !/^https?:\/\//i.test(website)) return "";
+  try {
+    const url = new URL(website);
+    if (url.username || url.password) return "";
+    return html`<div class="portfolio-link"><a class="chip accent" href="${website}" target="_blank" rel="noopener noreferrer">Portfolio ${icon("ext")}</a>
+      <span class="portfolio-url">${website}</span>
+      <button type="button" class="btn sm ghost" data-action="copy" data-text="${website}" data-msg="Portfolio URL copied.">Copy URL</button></div>`;
+  } catch { return ""; }
+}
+
+const storyText = text => text.replace(/\*\*|`/g, "").trim();
+const storyIndex = text => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
+
+function storyResults() {
+  const { stories, query } = S.storyBank;
+  if (!stories.length) return "";
+  const terms = storyIndex(query).trim().split(/\s+/).filter(Boolean);
+  const results = stories.filter(story => terms.every(term => story.index.includes(term)));
+  return results.length ? html`<div class="star-results">${results.map(story => html`<details class="star-result">
+    <summary>${story.title}</summary><div class="star-text">${story.paragraphs.map(paragraph => html`<p>${paragraph}</p>`)}</div></details>`)}</div>`
+    : html`<p class="muted">No matching stories.</p>`;
+}
+
+function storyPanel(view) {
+  return html`<details class="star-panel" data-story-panel>
+    <summary>STAR story bank</summary>
+    <div class="star-controls">
+      <label for="star-file-${view}">Import story bank (.md)</label>
+      <input type="file" id="star-file-${view}" data-story-file accept=".md,.markdown,text/markdown,text/plain" aria-describedby="star-help-${view}">
+      <p class="hint" id="star-help-${view}">Open the supplied star-interview-bank.md. The file stays in this tab and clears on reload.</p>
+      <div class="star-search" data-story-search ${S.storyBank.stories.length ? "" : "hidden"}>
+        <label class="sr" for="star-query-${view}">Search STAR stories</label>
+        <input class="input" type="search" id="star-query-${view}" data-story-query value="${S.storyBank.query}" placeholder="Project, skill or interview topic">
+        <button type="button" class="btn sm ghost" data-action="clear-stories">Clear bank</button>
+      </div>
+      <p class="hint" data-story-status role="status">${storyStatus()}</p>
+      <div data-story-results>${storyResults()}</div>
+    </div>
+  </details>`;
+}
+
+function storyStatus() {
+  const { stories, error, loading } = S.storyBank;
+  if (loading) return "Reading story bank…";
+  return error || (stories.length ? `${plural(stories.length, "story", "stories")} loaded.` : "");
+}
+
+function refreshStoryPanels() {
+  for (const panel of $$("[data-story-panel]")) {
+    const query = $("[data-story-query]", panel);
+    if (query.value !== S.storyBank.query) query.value = S.storyBank.query;
+    $("[data-story-search]", panel).hidden = !S.storyBank.stories.length;
+    $("[data-story-status]", panel).textContent = storyStatus();
+    $("[data-story-results]", panel).innerHTML = String(storyResults());
+  }
+}
+
+async function importStories(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  input.value = "";
+  const bank = S.storyBank;
+  if (bank.loading) return;
+  const version = ++bank.version;
+  bank.loading = true;
+  bank.error = "";
+  refreshStoryPanels();
+  try {
+    if (file.size > 1_048_576) throw new Error("Choose a story bank smaller than 1 MB.");
+    const text = (await file.text()).replace(/\r\n?/g, "\n");
+    if (version !== bank.version) return;
+    const stories = text.split(/^##[ \t]+/m).slice(1).flatMap(section => {
+      const [heading, ...body] = section.split("\n");
+      const title = /^\d+\.[ \t]+(.+)$/.exec(heading.trim())?.[1];
+      const paragraphs = body.join("\n").trim().split(/\n{2,}/).map(storyText).filter(Boolean);
+      return title && paragraphs.length ? [{ title, paragraphs, index: storyIndex([title, ...paragraphs].join(" ")) }] : [];
+    });
+    if (!stories.length) throw new Error("Choose a Markdown bank with numbered story headings.");
+    Object.assign(bank, { stories, query: "" });
+  } catch (e) { if (version === bank.version) bank.error = e.message || "Could not read the story bank."; }
+  finally {
+    if (version === bank.version) {
+      bank.loading = false;
+      refreshStoryPanels();
+      if (!bank.error && input.isConnected) $("[data-story-query]", input.closest("[data-story-panel]"))?.focus();
+    }
+  }
+}
 
 const STATUSES = ["saved", "drafted", "filled", "approved", "submitted", "needs_human", "interview", "offer", "rejected", "withdrawn", "ghosted"];
 const STATUS_LABEL = { saved: "Saved", drafted: "Drafted", filled: "Needs your yes", approved: "Approved", submitted: "Submitted", needs_human: "Needs you in browser", interview: "Interview", offer: "Offer", rejected: "Rejected", withdrawn: "Withdrawn", ghosted: "No response" };
@@ -217,6 +324,53 @@ function findShot(d) {
   return null;
 }
 const packFile = (jobId, p) => (p ? `/files/packs/${enc(jobId)}/${enc(basename(p))}` : null);
+
+const profileTracks = () => S.profileData?.resumeTracks || [];
+const trackPreview = track => `/api/profile/resume-tracks/${enc(track)}`;
+const availableTrack = name => profileTracks().find(t => t.track === name && t.available);
+
+function trackInfo(track) {
+  if (!track) return "";
+  return html`<span class="chip accent" title="${track.filename}">${track.track}</span>
+    ${!S.demo && html`<a class="btn sm ghost" href="${trackPreview(track.track)}" target="_blank" rel="noopener" aria-label="Preview ${track.track} CV PDF">Preview PDF ${icon("ext")}</a>`}`;
+}
+
+function profileResumeTracks() {
+  const tracks = profileTracks();
+  if (!tracks.length) return "";
+  const defaultTrack = S.profileData?.profile?.defaultResume;
+  return html`<section class="card panel profile-tracks" aria-labelledby="pf-track-title">
+    <h3 id="pf-track-title">Track CVs</h3><ul>${tracks.map(track => html`<li>
+      <div><strong>${track.track}</strong>${track.track === defaultTrack && html` <span class="chip">Default</span>`}
+        <span class="hint">${track.filename}</span></div>
+      ${track.available ? !S.demo && html`<a class="btn sm ghost" href="${trackPreview(track.track)}" target="_blank" rel="noopener" aria-label="Preview ${track.track} CV PDF">Preview ${icon("ext")}</a>` : html`<span class="chip warn">File unavailable</span>`}
+    </li>`)}</ul></section>`;
+}
+
+function trackPicker(jobId, pack, busy) {
+  const tracks = profileTracks();
+  if (!tracks.length) return "";
+  const selected = availableTrack(S.drawer?.resumeTrack);
+  return html`<section class="dsec resume-picker" aria-labelledby="resume-picker-title">
+    <h3 id="resume-picker-title">Track CV</h3>
+    <div class="resume-picker-controls">
+      <div class="f"><label for="draft-resume-track">CV track for next draft</label>
+        <select class="input" id="draft-resume-track" data-resume-track ${busy ? "disabled" : ""}>
+          <option value="">Automatic (profile keywords)</option>
+          ${tracks.map(track => html`<option value="${track.track}" ${track.track === selected?.track ? "selected" : ""} ${track.available ? "" : "disabled"}>${track.track}${track.available ? "" : " (file unavailable)"}</option>`)}
+        </select>
+      </div>
+      <div class="resume-choice" data-resume-choice>${trackInfo(selected)}</div>
+    </div>
+    ${pack && !busy && html`<button type="button" class="btn sm" data-action="draft" data-id="${jobId}">${icon("spark")} Redraft pack</button>`}
+  </section>`;
+}
+
+function attachedResume(pack) {
+  if (pack.resumeTrack) return html`<span class="chip accent">CV track: ${pack.resumeTrack}</span>`;
+  const name = basename(pack.resumePdf);
+  return name ? html`<span class="chip">Attached PDF: ${name}</span>` : "";
+}
 
 function describeEvent(e) {
   if (e.text && e.kind !== "status") return e.text;
@@ -306,7 +460,12 @@ async function route() {
   const r = parseHash();
   const changed = r.name !== S.route.name;
   S.route = r;
-  if (changed) { S.sel = 0; window.scrollTo(0, 0); }
+  if (r.name !== "review") S.reviewSelected.clear();
+  if (changed) {
+    if (S.drawer?.outreach) closeDrawer();
+    S.sel = 0;
+    window.scrollTo(0, 0);
+  }
   renderChrome();
   await VIEWS[r.name]();
   if (changed) { view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter"); }
@@ -338,10 +497,19 @@ function scoreRing(s) {
 }
 const locLine = (j) => html`${j.location || "Location not listed"}${j.remote ? html` <span class="badge-remote">Remote</span>` : ""}`;
 
-function checksBlock(pack) {
+function factWarnings(pack, jobId, review) {
+  const { facts } = splitWarnings(pack?.warnings);
+  if (!facts.length) return "";
+  return html`<div class="fact-warnings">
+    <div class="warnings ${review?.checked ? "is-checked" : ""}">${facts.map((w) => html`<div class="warn-item" role="note">${icon(review?.checked ? "ok" : "warn")}<div>${w}</div></div>`)}</div>
+    ${review?.checked ? html`<span class="fact-checked">${icon("ok")} Checked by you</span>`
+      : review?.token && html`<button class="btn sm" type="button" data-action="facts-checked" data-id="${jobId}" data-token="${review.token}">Mark checked</button>`}
+  </div>`;
+}
+function checksBlock(pack, jobId, review) {
   const { facts, voice } = splitWarnings(pack?.warnings);
   return html`
-    ${facts.length ? html`<div class="warnings">${facts.map((w) => html`<div class="warn-item" role="note">${icon("warn")}<div>${w}</div></div>`)}</div>`
+    ${facts.length ? factWarnings(pack, jobId, review)
       : html`<div class="clean">${icon("ok")}Every fact matches your master resume.</div>`}
     ${voice.length > 0 && html`<details class="voice-group">
       <summary>Sounds like AI <span class="chip outline">${voice.length}</span></summary>
@@ -413,11 +581,11 @@ function packTabs(pack, jobId, opts = {}) {
   return html`<div class="packtabs" ${edit ? raw(`data-edit data-k="${k}" data-job="${esc(jobId)}"`) : ""}>
     ${edit && html`<div data-todo-sum>${todoSummary(pack, k)}</div>`}
     <div class="tabs" role="tablist">${tabs.map(([id, label]) => html`<button role="tab" id="${k}-t-${id}" aria-controls="${k}-${id}" aria-selected="${String(id === sel)}" data-tab="${k}-${id}" data-tabname="${id}">${label}${tabCount(id, pack)}</button>`)}</div>
-    ${panel("resume", html`${resumeSrc ? html`<iframe class="pdf" title="Tailored resume PDF" src="${resumeSrc}"></iframe>` : resumePaper(pack.resume, quotedPhrases(pack.warnings))}
+    ${panel("resume", html`<div class="attached-resume">${attachedResume(pack)}</div>${resumeSrc ? html`<iframe class="pdf" title="Tailored resume PDF" src="${resumeSrc}"></iframe>` : resumePaper(pack.resume, quotedPhrases(pack.warnings))}
       ${resumeSrc && html`<p class="muted" style="font-size:12px;margin-top:8px"><a href="${resumeSrc}" target="_blank" rel="noopener">Open PDF in a new tab</a></p>`}`)}
     ${panel("cover", edit ? coverEditor(pack, jobId, k, coverTodo) : coverPreview(pack, jobId))}
     ${!opts.noAnswers && panel("answers", edit ? answersEditor(pack, k, opts.whyUs) : answersList(pack.answers))}
-    ${!opts.noChecks && panel("checks", checksBlock(pack))}
+    ${!opts.noChecks && panel("checks", checksBlock(pack, jobId, opts.factReview))}
   </div>`;
 }
 function tabCount(id, pack) {
@@ -482,7 +650,7 @@ function answersEditor(pack, k, whyUs = []) {
       <div data-warns>${fieldWarns(pack, `the answer to "${q}"`)}</div>
     </div>`;
   })}</div>
-  <p class="edit-hint">Saves when you leave a field or press <kbd>⌘</kbd> <kbd>↵</kbd>. The fact and voice checks run again on every save.</p>`;
+  <p class="edit-hint">Saves when you leave a field or press ${enterShortcut}. The fact and voice checks run again on every save.</p>`;
 }
 function coverEditor(pack, jobId, k, editing) {
   return html`<div data-field>
@@ -495,7 +663,7 @@ function coverEditor(pack, jobId, k, editing) {
       <label class="sr" for="${k}-cl">Cover letter text</label>
       <textarea class="input letter-edit" id="${k}-cl" data-pack-cover rows="12">${pack.coverLetter || ""}</textarea>
       <div data-warns>${fieldWarns(pack, "the cover letter")}</div>
-      <p class="edit-hint">Saves when you leave the field or press <kbd>⌘</kbd> <kbd>↵</kbd>, then the PDF is rendered again.</p>
+      <p class="edit-hint">Saves when you leave the field or press ${enterShortcut}, then the PDF is rendered again.</p>
     </div></div>`;
 }
 function answersList(a) {
@@ -518,6 +686,22 @@ const failedSummary = (failed) => noteBox(html`<b>${plural(failed.length, "field
 // it only records the yes, and the agent that holds it (if any) submits.
 const notHeld = (a) => a.held === false && (a.status === "filled" || a.status === "approved");
 const approveLabel = (held) => (held === false ? "Approve (your agent submits)" : "Approve, let it submit");
+const signInMessage = "Sign in to continue (opened browser tab)";
+
+function runCards(items) {
+  const active = items.filter(a => !isPast(a) && (runBusy(a.run)
+    || ["login_required", "needs_human"].includes(a.run?.state)
+    || a.run?.kind === "submit" && a.run.state === "failed"));
+  return active.length ? html`<section class="section run-cards" aria-label="Application activity">
+    <div class="section-head"><h2>Application activity</h2></div>
+    <div class="queue">${active.map(a => html`<article class="run-card card">
+      <div><button type="button" class="linkish" data-action="open-job" data-id="${a.jobId}">${a.job?.company || a.jobId}</button>
+        <span class="muted"> · ${a.job?.title || ""}</span></div>
+      ${runLine(a.run)}
+      ${["login_required", "needs_human"].includes(a.run.state) && html`<button class="btn sm" type="button" data-action="fill" data-id="${a.jobId}">Re-fill form</button>`}
+    </article>`)}</div>
+  </section>` : "";
+}
 function heldNote(jobId, status = "filled") {
   return html`<div class="held-note" role="note">${icon("warn")}<div>
     <b>Form not open in this dashboard.</b> ${status === "approved"
@@ -559,7 +743,7 @@ async function viewToday() {
   const id = ++S.renderId;
   paint(id, skeleton(3));
   let pipe;
-  try { [pipe] = await Promise.all([get("/api/pipeline"), refreshGlobals()]); } catch (e) { return paint(id, errorState(e)); }
+  try { [pipe] = await Promise.all([get("/api/pipeline?review=1"), refreshGlobals()]); } catch (e) { return paint(id, errorState(e)); }
   const items = pipe.items || [];
   const filled = items.filter((a) => a.status === "filled");
   const approved = items.filter((a) => a.status === "approved");
@@ -570,7 +754,6 @@ async function viewToday() {
   const blocked = todoJobs();
   const needAnswers = drafted.filter((a) => blocked.has(a.jobId)).length;
   const staleDays = Math.floor(daysSince(S.stats?.jobs?.lastSync));
-  const details = await Promise.all(filled.slice(0, 6).map((a) => jobDetail(a.jobId).catch(() => null)));
   const counts = activeCounts(items);
   const js = S.stats?.jobs || {};
   const missing = S.stats?.profile?.missing || [];
@@ -585,20 +768,22 @@ async function viewToday() {
   if (due.length) lede.push(html`<em>${plural(due.length, "follow-up")}</em> ${due.length === 1 ? "is" : "are"} due.`);
   if (!lede.length) lede.push(html`Nothing needs you right now. Your agent can keep looking.`);
 
-  const queue = filled.length ? html`<div class="queue">${filled.map((a, i) => {
-    const d = details[i]; const j = a.job || d?.job || {};
+  const queue = filled.length ? html`<div class="queue">${filled.map((a) => {
+    const d = a.review; const j = a.job || {};
     const shot = d ? findShot(d) : null;
     const { facts, voice } = splitWarnings(d?.pack?.warnings);
+    const sal = salary(j), closes = deadline(j);
     return html`<div class="qcard" data-row data-id="${a.jobId}" data-status="filled" data-open="review">
       <div class="thumb ${shot ? "" : "empty"}">${shot ? html`<img src="${shot}" alt="" loading="lazy">` : "No screenshot"}</div>
       <div style="min-width:0">
         <div class="co">${j.company || a.jobId}</div>
         <div class="ti">${j.title || "Untitled role"}</div>
-        <div class="meta"><span>Filled ${ago(a.updatedAt)}</span>
+        <div class="meta"><span>Filled ${ago(a.updatedAt)}</span>${sal && html`<span>${sal}</span>`}${closes && html`<span>Deadline ${closes}</span>`}
           ${notHeld(a) && html`<span class="chip warn" title="The filled form is no longer open in the fill browser, so Approve here would not submit it.">Form not open here</span>`}
-          ${facts.length > 0 ? html`<span class="chip warn">${plural(facts.length, "fact")} to check</span>` : html`<span class="chip accent">Facts check out</span>`}
+          ${!facts.length && d?.pack && html`<span class="chip accent">Facts check out</span>`}
           ${voice.length > 0 && html`<span class="chip">${voice.length} phrasing note${voice.length > 1 ? "s" : ""}</span>`}
         </div>
+        ${factWarnings(d?.pack, a.jobId, d?.factReview)}
       </div>
       <div class="acts">${notHeld(a) ? html`<button type="button" class="btn primary" data-action="refill" data-id="${a.jobId}">Re-fill</button><a class="btn" href="#/review?job=${enc(a.jobId)}">Review</a>`
         : html`<a class="btn primary" href="#/review?job=${enc(a.jobId)}">Review</a>`}</div>
@@ -625,6 +810,7 @@ async function viewToday() {
       <div class="eyebrow">${dateStr}</div>
       <h1 class="title">${greet}${firstName() ? `, ${firstName()}` : ""}.</h1>
       <p class="lede">${lede.map((l, i) => html`${i ? " " : ""}${l}`)}</p>
+      ${portfolioLink(S.profileData?.profile?.website)}
     </div></div>
     ${staleDays >= 2 && html`<div class="stale" role="note">${icon("warn")}<div><b>The job index is ${staleDays === Infinity ? "empty" : `${staleDays} days old`}.</b>
       ${staleDays === Infinity ? "Sync once to load open roles." : `Matches and search miss everything posted since ${new Date(S.stats.jobs.lastSync).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, and some listed roles have closed.`}</div>
@@ -633,6 +819,7 @@ async function viewToday() {
       <div>
         <div class="section-head" style="margin-top:0"><h2>Needs your yes</h2><span class="aside">${filled.length ? "Nothing is sent without your approval" : ""}</span></div>
         ${queue}
+        <div data-run-cards>${runCards(items)}</div>
         ${S.todos.length > 0 && html`<div class="section">
           <div class="section-head"><h2>Answers to write</h2><a class="aside" href="#/answers">Write them</a></div>
           <ul class="todo-list">${S.todos.slice(0, 5).map((g, i) => html`<li><a href="#/answers?q=${i}">
@@ -654,6 +841,7 @@ async function viewToday() {
         </div>
       </div>
       <div class="stack">
+        ${storyPanel("today")}
         <section class="card panel" aria-labelledby="todo-h">
           <h3 id="todo-h">Today</h3>
           <ul class="checklist">${checklist.map((c) => html`<li class="${c.done ? "done-t" : ""}">
@@ -690,8 +878,12 @@ async function viewReview() {
   const id = ++S.renderId;
   paint(id, skeleton(2));
   let pipe;
-  try { pipe = await get("/api/pipeline"); } catch (e) { return paint(id, errorState(e)); }
-  const items = (pipe.items || []).filter((a) => a.status === "filled");
+  try { pipe = await get("/api/pipeline?review=1"); } catch (e) { return paint(id, errorState(e)); }
+  if (id !== S.renderId) return;
+  const all = pipe.items || [];
+  const items = all.filter((a) => a.status === "filled");
+  const eligible = new Map(items.filter(a => a.review?.batchReady && a.confirmationCode).map(a => [a.jobId, a.confirmationCode]));
+  for (const [jobId, code] of S.reviewSelected) if (eligible.get(jobId) !== code) S.reviewSelected.delete(jobId);
   S.reviewItems = items;
   const want = S.route.params.job;
   if (want) { const i = items.findIndex((a) => a.jobId === want); if (i >= 0) S.reviewSel = i; }
@@ -703,19 +895,37 @@ async function viewReview() {
     <p class="lede">Your agent filled these forms in a real browser and stopped before Submit. Check what it wrote. <em>Nothing is sent until you approve.</em></p>
   </div></div>`;
   if (!items.length) {
-    return paint(id, html`${head}<div class="empty"><h3>Nothing to approve</h3><p>Filled applications land here with a screenshot of the form, the tailored resume, every answer, and any facts the truth guard could not verify.</p>${askAgent("Fill the application for my best match and show me before submitting")}</div>`);
+    return paint(id, html`${head}<div data-run-cards>${runCards(all)}</div><div class="empty"><h3>Nothing to approve</h3><p>Filled applications land here with a screenshot of the form, the tailored resume, every answer, and any facts the truth guard could not verify.</p>${askAgent("Fill the application for my best match and show me before submitting")}</div>`);
   }
   paint(id, html`${head}
+    <div data-run-cards>${runCards(all)}</div>
     <div class="review">
-      <div class="rail" role="listbox" aria-label="Applications waiting">
-        ${items.map((a, i) => html`<button class="rail-item ${i === S.reviewSel ? "is-sel" : ""}" role="option" aria-selected="${i === S.reviewSel}" data-row data-id="${a.jobId}" data-status="filled" data-action="pick" data-i="${i}">
-          <span class="co">${a.job?.company || ""}</span><span class="ti">${a.job?.title || a.jobId}</span>
-          <span class="meta"><span>Filled ${ago(a.updatedAt)}</span>${notHeld(a) && html`<span class="warn-t">Not open here</span>`}</span></button>`)}
-        <p class="rail-note"><kbd>j</kbd> <kbd>k</kbd> to move, <kbd>a</kbd> to approve, <kbd>x</kbd> for not this one.</p>
+      ${eligible.size > 0 && html`<div class="review-actions">
+        <button class="btn primary" id="approveSelected" type="button" data-action="approve-selected">Approve selected</button>
+        <span id="reviewSelectedCount" class="muted" aria-live="polite"></span>
+      </div>`}
+      <div class="rail" role="list" aria-label="Applications waiting">
+        ${items.map((a, i) => html`<div class="rail-item" role="listitem" data-row data-id="${a.jobId}" data-status="filled">
+          <button class="rail-pick" type="button" aria-pressed="${i === S.reviewSel}" data-action="pick" data-i="${i}">
+            <span class="co">${a.job?.company || ""}</span><span class="ti">${a.job?.title || a.jobId}</span>
+            <span class="meta"><span>Filled ${ago(a.updatedAt)}</span>${notHeld(a) && html`<span class="warn-t">Form not open here</span>`}</span>
+          </button>
+          ${factWarnings(a.review?.pack, a.jobId, a.review?.factReview)}
+          ${eligible.has(a.jobId) && html`<label class="batch-choice"><input type="checkbox" data-action="select-review" data-id="${a.jobId}" ${S.reviewSelected.has(a.jobId) ? "checked" : ""}> Select for approval <span class="sr">at ${a.job?.company || a.jobId}</span></label>`}
+        </div>`)}
       </div>
       <div id="sheetSlot"></div>
     </div>`);
+  syncReviewSelection();
   await renderSheet(id);
+}
+
+function syncReviewSelection() {
+  const btn = $("#approveSelected");
+  if (!btn) return;
+  const count = S.reviewSelected.size;
+  btn.disabled = !count || Boolean(S.batchApproving);
+  $("#reviewSelectedCount").textContent = count ? plural(count, "application selected", "applications selected") : "";
 }
 
 async function renderSheet(id = S.renderId) {
@@ -730,7 +940,7 @@ async function renderSheet(id = S.renderId) {
   const pack = d.pack;
   const shot = findShot(d);
   const app = d.application || a;
-  const { facts } = splitWarnings(pack?.warnings);
+  const pendingFacts = d.factReview && !d.factReview.checked;
   // Fills since the form was read: the real fields and blanks. Older fills store none and show the pack answers.
   const fill = d.fill;
   const blanks = fill?.blanks || [];
@@ -761,17 +971,18 @@ async function renderSheet(id = S.renderId) {
         ${held === false && heldNote(a.jobId)}
         ${blanks.length > 0 && blankSummary(blanks)}
         ${failed.length > 0 && failedSummary(failed)}
-        <div class="block"><h4>Truth guard</h4>${pack ? checksBlock(pack) : html`<p class="muted">No pack found for this application.</p>`}</div>
+        <div class="block"><h4>Truth guard</h4>${pack ? checksBlock(pack, a.jobId, d.factReview) : html`<p class="muted">No pack found for this application.</p>`}</div>
         ${fill ? html`<div class="block"><h4>Answers on the form</h4>${filledList(fill.filled)}</div>`
           : pack && html`<div class="block"><h4>Answers on the form</h4>${answersList(pack.answers)}</div>`}
         ${pack && html`<div class="block"><h4>Attached documents</h4>${packTabs(pack, a.jobId, { noAnswers: true, noChecks: true })}</div>`}
       </div>
     </div>
     <footer class="decide">
-      <p class="why"><b>Nothing has been sent.</b> ${d.warning ? html`<b class="warn-t">${d.warning}.</b>` : ""} ${blanks.length ? html`<b class="warn-t">${blankLine(blanks.length)}.</b> Approve unlocks once a new fill has none.` : held === false ? html`<b class="warn-t">The form isn't open here,</b> so approving only records your yes. Re-fill to submit from this dashboard.` : "Approving presses Submit on this exact form."} ${facts.length ? html`You have <b>${plural(facts.length, "unverified fact")}</b> above.` : ""}</p>
+      <p class="why"><b>Nothing has been sent.</b> ${d.warning ? html`<b class="warn-t">${d.warning}.</b>` : ""} ${blanks.length ? html`<b class="warn-t">${blankLine(blanks.length)}.</b> Approve unlocks once a new fill has none.` : held === false ? html`<b class="warn-t">The form isn't open here,</b> so approving only records your yes. Re-fill to submit from this dashboard.` : "Approving presses Submit on this form."} ${pendingFacts && html`Review the warnings above and mark them checked to approve.`}</p>
       <div class="btns">
         <button class="btn lg danger-ghost" data-action="reject" data-id="${a.jobId}">Not this one <kbd>x</kbd></button>
         ${blanks.length ? html`<button class="btn lg" data-action="approve" data-id="${a.jobId}" aria-disabled="true" aria-describedby="approveWhy" title="${why}">${approveLabel(held)} <kbd>a</kbd></button><span class="sr" id="approveWhy">${why}</span>`
+          : pendingFacts ? html`<button class="btn lg" disabled>${approveLabel(held)}</button>`
           : held === false ? html`<button class="btn lg" data-action="approve" data-id="${a.jobId}">${approveLabel(held)} <kbd>a</kbd></button><button class="btn lg primary refill" data-action="refill" data-id="${a.jobId}">Re-fill form</button>`
           : html`<button class="btn lg primary" data-action="approve" data-id="${a.jobId}">${approveLabel(held)} <kbd>a</kbd></button>`}
       </div>
@@ -795,15 +1006,14 @@ async function approveJob(jobId) {
       cancel: "",
     });
   }
-  const { facts } = splitWarnings(d?.pack?.warnings);
+  if (d?.factReview && !d.factReview.checked) return toast("Mark the pack warnings checked before approving.", { err: true });
   const held = d?.held;
   const r = await confirmModal({
     title: "Approve this application?",
     body: html`${held === false
       ? html`<p>The form for <b>${j.title || "this role"}</b> at <b>${j.company || "this company"}</b> is <b>not open in this dashboard</b>, so nothing is submitted from here. Approving records your yes for this exact fill; only an agent that holds the form in its own window can then submit it.</p>
         <p style="margin-top:10px">To submit from here, cancel and use Re-fill form.</p>`
-      : html`<p>OpenApply presses Submit on <b>${j.title || "this role"}</b> at <b>${j.company || "this company"}</b> exactly as filled. Nothing else is sent.</p>`}
-      ${facts.length > 0 && html`<ul>${facts.map((f) => html`<li>${f}</li>`)}</ul><p style="margin-top:10px">These facts are not in your master resume. Approve only if they are true.</p>`}`,
+      : html`<p>OpenApply presses Submit on <b>${j.title || "this role"}</b> at <b>${j.company || "this company"}</b> exactly as filled.</p>`}`,
     ok: approveLabel(held),
   });
   if (!r.ok) return;
@@ -830,6 +1040,59 @@ async function approveJob(jobId) {
     action: "Re-fill", ms: 12000, onAction: () => refill(jobId),
   });
   await afterMutation();
+}
+
+async function markFactsChecked(button) {
+  button.disabled = true;
+  try {
+    await post(jobPath(button.dataset.id, "/facts-checked"), { token: button.dataset.token });
+    S.cache.delete(button.dataset.id);
+    toast("Pack warnings marked checked.");
+    await afterMutation();
+  } catch (e) {
+    toast(e.message, { err: true });
+    button.disabled = false;
+    if (e.status === 409) {
+      S.cache.delete(button.dataset.id);
+      await afterMutation();
+    }
+  }
+}
+
+async function approveSelected() {
+  if (!S.reviewSelected.size || S.batchApproving) return;
+  const entries = S.reviewItems.filter(a => S.reviewSelected.has(a.jobId));
+  const tickets = entries.map(a => ({ jobId: a.jobId, code: S.reviewSelected.get(a.jobId) }));
+  S.batchApproving = true;
+  syncReviewSelection();
+  try {
+    const confirm = await confirmModal({
+      title: `Approve ${plural(entries.length, "application")}?`,
+      body: html`<p>OpenApply will press Submit on each selected form as filled.</p>
+        <ul>${entries.map(a => html`<li><b>${a.job?.title || a.jobId}</b> at ${a.job?.company || "the company"}</li>`)}</ul>`,
+      ok: "Approve and submit selected",
+    });
+    if (!confirm.ok) return;
+    const { results } = await post("/api/review/approve", { tickets });
+    const started = results.filter(r => r.ok && r.run);
+    const gone = results.filter(r => r.ok && !r.run);
+    const refused = results.filter(r => !r.ok);
+    for (const jobId of tickets.map(t => t.jobId)) {
+      S.reviewSelected.delete(jobId);
+      S.cache.delete(jobId);
+    }
+    if (started.length) toast(`Submit started for ${plural(started.length, "selected application")}.`);
+    for (const r of [...gone, ...refused]) {
+      const job = entries.find(a => a.jobId === r.jobId)?.job;
+      toast(`${job?.title || r.jobId} at ${job?.company || "the company"} · ${r.error || "The form closed before submit started."}`, { err: true });
+    }
+    await afterMutation();
+  } catch (e) {
+    toast(e.message, { err: true });
+  } finally {
+    S.batchApproving = false;
+    syncReviewSelection();
+  }
 }
 
 /** Follow the Submit press that approval started, then say plainly what happened. */
@@ -900,7 +1163,7 @@ async function saveJob(jobId) {
 
 async function afterMutation() {
   await refreshGlobals();
-  if (S.drawer) await openJob(S.drawer.id, true);
+  if (S.drawer?.id) await openJob(S.drawer.id, true);
   await VIEWS[S.route.name]();
 }
 
@@ -940,7 +1203,7 @@ async function viewAnswers() {
         </div>`;
       })}
     </section>`)}</div>
-    <p class="edit-hint">Saves when you leave a field or press <kbd>⌘</kbd> <kbd>↵</kbd>. Write it the way you'd say it: recruiters read every one.</p>`
+    <p class="edit-hint">Saves when you leave a field or press ${enterShortcut}. Write it the way you'd say it: recruiters read every one.</p>`
     : html`<div class="empty"><h3>Nothing to write</h3><p>When a drafted pack leaves a question only you can answer (why this company, relocation, start date), it shows up here.</p></div>`}`);
   for (const t of $$(TODO_FIELDS)) { t.dataset.orig = t.value; autosize(t); }
   const want = S.route.params.q;
@@ -994,6 +1257,18 @@ async function useForAll(btn) {
 // ---------------------------------------------------------------------------
 // Matches
 
+function regionChips(filter, prefix) {
+  return html`<div class="seg" role="group" aria-label="Region">
+    ${[["", "All"], ["indonesia", "Indonesia"], ["jakarta", "Jakarta"], ["remote", "Remote"]].map(([v, label]) => html`
+      <button type="button" aria-pressed="${filter.region === v}" data-action="region" data-filter="${prefix}" data-v="${v}">${label}</button>`)}
+  </div>`;
+}
+
+function addLocationFilters(p, filter) {
+  if (filter.location.trim()) p.set("location", filter.location.trim());
+  if (filter.region) p.set("region", filter.region);
+}
+
 async function viewMatches() {
   const id = ++S.renderId;
   const f = S.mf;
@@ -1002,20 +1277,20 @@ async function viewMatches() {
   const p = new URLSearchParams({ limit: "80" });
   if (f.q) p.set("q", f.q);
   if (f.days) p.set("days", f.days);
-  if (f.remote) p.set("remote", "1");
+  addLocationFilters(p, f);
   let list, pipe;
   try { [list, pipe] = await Promise.all([get(`/api/matches?${p}`), get("/api/pipeline").catch(() => ({ items: [] }))]); }
   catch (e) { if (id === S.renderId) $("#mlist").innerHTML = String(errorState(e)); return; }
   if (id !== S.renderId) return;
   list = (Array.isArray(list) ? list : list?.matches || []).filter((m) => m && m.job);
-  if (f.remote) list = list.filter((m) => m.job.remote);
+  const filtered = f.q || f.days || f.location || f.region;
   const apps = new Map((pipe.items || []).map((a) => [a.jobId, a]));
   $("#mcount").textContent = list.length ? `${plural(list.length, "match", "matches")}` : "";
   $("#mlist").innerHTML = String(list.length ? html`<div class="table" role="list">
     <div class="thead cols-match" aria-hidden="true"><span>Score</span><span>Role</span><span>Location</span><span>Salary</span><span>Posted</span><span class="right">Status</span></div>
     ${list.map((m) => matchRow(m, apps.get(m.job.id)))}
-  </div>` : html`<div class="empty"><h3>${f.q || f.days || f.remote ? "No matches for these filters" : "No matches yet"}</h3>
-    <p>${f.q || f.days || f.remote ? "Loosen a filter, or ask your agent to widen your targets." : "Matches are scored against your profile targets and master resume. Sync the index, then ask your agent to look."}</p>
+  </div>` : html`<div class="empty"><h3>${filtered ? "No matches for these filters" : "No matches yet"}</h3>
+    <p>${filtered ? "Loosen a filter, or ask your agent to widen your targets." : "Matches are scored against your profile targets and master resume. Sync the index, then ask your agent to look."}</p>
     ${askAgent("Find me remote product roles posted this week and rank the best ten")}</div>`);
   applySel(false);
 }
@@ -1029,10 +1304,9 @@ function matchesHead() {
     <div class="toolbar" role="search">
       <label class="sr" for="mq">Filter matches</label>
       <input class="input grow" id="mq" type="search" placeholder="Filter by title, company or keyword" value="${f.q}" data-bind="mf.q">
-      <div class="seg" role="group" aria-label="Remote">
-        <button type="button" aria-pressed="${!f.remote}" data-action="mf-remote" data-v="0">Any location</button>
-        <button type="button" aria-pressed="${f.remote}" data-action="mf-remote" data-v="1">Remote</button>
-      </div>
+      <label class="sr" for="mloc">Location</label>
+      <input class="input" id="mloc" placeholder="Location" value="${f.location}" data-bind="mf.location">
+      ${regionChips(f, "mf")}
       <label class="sr" for="mdays">Posted within</label>
       <select class="input" id="mdays" data-bind="mf.days">
         ${[["", "Any time"], ["1", "Past day"], ["3", "Past 3 days"], ["7", "Past week"], ["14", "Past 2 weeks"], ["30", "Past month"]].map(([v, l]) => html`<option value="${v}" ${f.days === v ? "selected" : ""}>${l}</option>`)}
@@ -1066,18 +1340,15 @@ async function viewSearch(append = false) {
   const q = S.route.params.q || "";
   const f = S.sf;
   if (!append) f.offset = 0;
-  if (!$("#sq") || !append) {
+  if (!$("#sq") || $("#searchForm").dataset.query !== q) {
     paint(id, html`<div class="head"><div><div class="eyebrow">Search</div><h1 class="title">${q ? html`Results for <span style="font-style:italic">${q}</span>` : "Search the whole index"}</h1>
       <p class="lede">Every open role from every board OpenApply syncs, not just your matches.</p></div></div>
-      <form class="toolbar" id="searchForm" role="search">
+      <form class="toolbar" id="searchForm" role="search" data-query="${q}">
         <label class="sr" for="sq">Keywords</label>
         <input class="input grow" id="sq" name="q" type="search" placeholder="Try: platform product manager" value="${q}">
         <label class="sr" for="sloc">Location</label>
         <input class="input" id="sloc" style="width:170px" placeholder="Location" value="${f.location}" data-bind="sf.location">
-        <div class="seg" role="group" aria-label="Remote">
-          <button type="button" aria-pressed="${!f.remote}" data-action="sf-remote" data-v="0">Any</button>
-          <button type="button" aria-pressed="${f.remote}" data-action="sf-remote" data-v="1">Remote</button>
-        </div>
+        ${regionChips(f, "sf")}
         <label class="sr" for="sdays">Posted within</label>
         <select class="input" id="sdays" data-bind="sf.days">${[["", "Any time"], ["1", "Past day"], ["7", "Past week"], ["30", "Past month"]].map(([v, l]) => html`<option value="${v}" ${f.days === v ? "selected" : ""}>${l}</option>`)}</select>
         <button class="btn primary" type="submit">Search</button>
@@ -1086,8 +1357,7 @@ async function viewSearch(append = false) {
   }
   const p = new URLSearchParams({ limit: "25", offset: String(f.offset) });
   if (q) p.set("q", q);
-  if (f.location) p.set("location", f.location);
-  if (f.remote) p.set("remote", "1");
+  addLocationFilters(p, f);
   if (f.days) p.set("days", f.days);
   let res, pipe;
   try { [res, pipe] = await Promise.all([get(`/api/jobs?${p}`), get("/api/pipeline").catch(() => ({ items: [] }))]); }
@@ -1189,6 +1459,7 @@ function historySection(past) {
 function rowRun(a) {
   if (S.blocked.has(a.jobId)) return dupeBlock(a.jobId);
   if (runBusy(a.run)) return html`<div class="row-run muted"><span class="spin" aria-hidden="true"></span>${{ draft: "Drafting pack", whyus: "Drafting why-us", fill: "Filling form", submit: "Submitting" }[a.run.kind]}</div>`;
+  if (a.run?.state === "login_required") return html`<div class="row-run warn-t">${signInMessage}</div>`;
   const act = a.status === "saved" ? ["draft", html`${icon("spark")} Draft pack`] : a.status === "drafted" ? ["fill", "Fill form"] : notHeld(a) ? ["refill", "Re-fill form"] : null;
   if (!act) return "";
   return html`<div class="row-run"><button class="btn sm" data-action="${act[0]}" data-id="${a.jobId}">${act[1]}</button>${a.run?.state === "failed" && html`<span class="warn-t" title="${a.run.error || ""}">Last ${a.run.kind} failed</span>`}</div>`;
@@ -1213,6 +1484,37 @@ function pipeRow(a) {
 
 // ---------------------------------------------------------------------------
 // Outreach
+
+function outreachMessage(id, value) {
+  return html`<label for="${id}">Message</label>
+    <textarea class="input" id="${id}" name="message" rows="4" required aria-describedby="${id}-count">${value}</textarea>
+    <span id="${id}-count" class="out-count muted" data-message-count aria-live="polite"></span>`;
+}
+
+function outreachWarnings(warnings) {
+  const { voice } = splitWarnings(warnings);
+  return voice.length ? html`<ul class="out-warnings">${voice.map(w => html`<li>${w}</li>`)}</ul>` : "";
+}
+
+function updateOutreachEditor(form) {
+  const message = form.elements.message;
+  const channel = form.dataset.channel || form.elements.channel?.value;
+  const linkedin = /linkedin/i.test(channel || "");
+  const count = message.value.trim().length;
+  const over = linkedin && count > 300;
+  const counter = $("[data-message-count]", form);
+  const row = form.closest("[data-draft-id]");
+  const changed = Boolean(row && message.value !== message.defaultValue);
+  if (row) {
+    if (changed) S.outreachEdits.set(row.dataset.draftId, message.value);
+    else S.outreachEdits.delete(row.dataset.draftId);
+    for (const button of $$('[data-action="copy"], [data-action="out-sent"]', row)) button.disabled = changed;
+  }
+  counter.hidden = !linkedin;
+  counter.textContent = linkedin ? `${count} / 300 characters` : "";
+  counter.classList.toggle("warn-t", over);
+  $("[type=submit]", form).disabled = over || !count || Boolean(form.dataset.saving) || Boolean(row && !changed);
+}
 
 async function viewOutreach() {
   const id = ++S.renderId;
@@ -1240,14 +1542,14 @@ async function viewOutreach() {
     <div class="head"><div><div class="eyebrow">Outreach</div>
       <h1 class="title">${drafts.length ? `${plural(drafts.length, "message")} ready to send` : nudges.length ? `${plural(nudges.length, "follow-up")} due` : "People, not portals"}</h1>
       <p class="lede">${list.length ? html`${plural(list.length, "person", "people")} contacted, <em>${replied} replied</em>. A short note to the person hiring, then a weekly nudge, outperforms another cold application.` : "Track the recruiters and hiring managers you reach out to, and when to nudge them."}</p>
-    </div></div>
+    </div>${!unavailable && html`<button class="btn primary" type="button" data-action="out-targets">Target firms</button>`}</div>
     ${unavailable ? html`<div class="empty"><h3>Outreach tracking is not on this server yet</h3><p>Update OpenApply to log touches and get follow-up reminders.</p></div>` : html`
     ${drafts.length > 0 && html`<div class="section" style="margin-top:0">
       <div class="section-head"><h2>Ready to send</h2><span class="aside">Copy, send it yourself, then mark it sent</span></div>
       <div class="due-list">${drafts.map((o) => {
         const n = nag.get(o.id); // set once the draft has waited long enough to nag
         const app = n?.applicationStatus || o.applicationStatus;
-        return html`<div class="due draft" data-row data-oid="${o.id}">
+        return html`<div class="due draft" data-row data-oid="${o.id}" data-draft-id="${o.id}">
         <div style="min-width:0">
           <div><span class="who">${o.person}</span> <span class="muted">${o.role ? `${o.role}, ` : ""}${o.jobId ? html`<a href="#" data-action="open-job" data-id="${o.jobId}">${o.company}</a>` : o.company} · ${o.channel}${o.contact ? html` · ${/^https?:/.test(o.contact) ? html`<a href="${o.contact}" target="_blank" rel="noopener">open profile</a>` : o.contact}` : ""}</span></div>
           ${(n || app) && html`<div class="chips" style="margin-top:6px">
@@ -1257,7 +1559,11 @@ async function viewOutreach() {
           </div>`}
           ${n?.suggestion && html`<p class="sugg">${n.suggestion}</p>`}
           ${o.notes && html`<p class="muted" style="margin-top:4px">${o.notes}</p>`}
-          <p class="draft-msg">${o.message}</p>
+          <form class="out-editor" data-outreach-edit data-channel="${o.channel}" data-id="${o.id}">
+            ${outreachMessage(`out-msg-${o.id}`, o.message)}
+            <div data-voice-warnings>${outreachWarnings(o.warnings)}</div>
+            <button class="btn sm" type="submit">Save message</button>
+          </form>
         </div>
         <div class="acts">
           <button class="btn sm" data-action="copy" data-text="${o.message}" data-msg="Copied. Paste it into ${o.channel}.">Copy</button>
@@ -1315,6 +1621,12 @@ async function viewOutreach() {
       </div>` : html`<div class="empty compact"><p>${list.length ? "No touches with this status." : "No outreach logged yet."}</p>${!list.length ? askAgent("Who is hiring for my top match? Draft a three-sentence note with one piece of proof") : ""}</div>`}
     </div>`}`);
   // #/outreach?oid=N (from the Scoreboard): select and scroll to that message
+  if (id !== S.renderId) return;
+  $$("[data-outreach-edit]").forEach(form => {
+    const edits = S.outreachEdits.get(form.dataset.id);
+    if (edits !== undefined) form.elements.message.value = edits;
+    updateOutreachEditor(form);
+  });
   const want = S.route.params.oid;
   if (want && id === S.renderId) {
     const i = rowsEls().findIndex((r) => r.dataset.oid === String(want));
@@ -1326,6 +1638,82 @@ async function updateOutreach(id, body, msg) {
   try { await post(`/api/outreach/${enc(id)}`, body); toast(msg); } catch (e) { return toast(e.message, { err: true }); }
   await refreshGlobals();
   if (S.route.name === "outreach") await viewOutreach();
+}
+
+async function openOutreachTargets() {
+  closeDrawer();
+  const drawer = { outreach: true, returnFocus: document.activeElement };
+  S.drawer = drawer;
+  const root = $("#drawerRoot");
+  root.innerHTML = String(html`<div class="scrim" data-action="close-drawer"></div>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Target firms">
+      <div class="drawer-top"><span class="crumbs">Outreach</span><button class="icon-btn" data-action="close-drawer" aria-label="Close">${icon("x")}</button></div>
+      <div class="drawer-body"><h2>Target firms</h2><p class="muted" role="status">Loading target firms</p></div>
+    </aside>`);
+  $(".icon-btn", root).focus();
+  let firms;
+  try { firms = await get("/api/outreach/targets"); }
+  catch (e) {
+    if (S.drawer === drawer) $(".drawer-body", root).innerHTML = String(errorState(e));
+    return;
+  }
+  if (S.drawer !== drawer) return;
+  drawer.firms = firms;
+  $(".drawer-body", root).innerHTML = String(html`<h2>Target firms</h2>
+    <form class="out-editor out-compose" data-outreach-compose>
+      <label for="targetFirm">Choose a target firm</label>
+      <select class="input" id="targetFirm" data-action="target-firm">
+        <option value="">Choose a firm</option>
+        ${firms.map((firm, i) => html`<option value="${i}">${firm.company}</option>`)}
+      </select>
+      <div data-target-summary></div>
+      <label for="draftCompany">Company</label><input class="input" id="draftCompany" name="company" required maxlength="500">
+      <label for="draftPerson">Contact name</label><input class="input" id="draftPerson" name="person" required maxlength="500">
+      <label for="draftRole">Contact title</label><input class="input" id="draftRole" name="role" list="outRoles" maxlength="500"><datalist id="outRoles"></datalist>
+      <label for="draftChannel">Channel</label>
+      <select class="input" id="draftChannel" name="channel"><option>LinkedIn</option><option>Email</option><option>Other</option></select>
+      ${outreachMessage("draftMessage", "")}
+      <button class="btn primary" type="submit">Save draft</button>
+    </form>`);
+  updateOutreachEditor($("[data-outreach-compose]", root));
+  $("#targetFirm", root).focus();
+}
+
+function selectOutreachFirm(select) {
+  const firm = select.value ? S.drawer?.firms?.[Number(select.value)] : undefined;
+  if (firm) select.form.elements.company.value = firm.company;
+  $("#outRoles").innerHTML = String(html`${(firm?.target_outreach_titles || []).map(title => html`<option value="${title}"></option>`)}`);
+  $("[data-target-summary]", select.form).innerHTML = firm ? String(html`<p class="muted">${[firm.category, firm.location].filter(Boolean).join(" · ")}</p>
+    ${firm.target_outreach_titles?.length > 0 && html`<p>Suggested contacts ${firm.target_outreach_titles.join(", ")}</p>`}
+    ${/^https?:\/\//i.test(firm.careers_url || "") && html`<a href="${firm.careers_url}" target="_blank" rel="noopener noreferrer">Careers page ${icon("ext")}</a>`}`) : "";
+}
+
+async function saveOutreachMessage(form) {
+  if (form.dataset.saving) return;
+  form.dataset.saving = "1";
+  const payload = Object.fromEntries(new FormData(form));
+  updateOutreachEditor(form);
+  try {
+    if (form.matches("[data-outreach-compose]")) {
+      await post("/api/outreach", payload);
+      if (form.isConnected) closeDrawer();
+      toast("Draft saved in Ready to send.");
+      await refreshGlobals();
+      if (S.route.name === "outreach") await viewOutreach();
+      return;
+    }
+    const updated = await post(`/api/outreach/${enc(form.dataset.id)}`, payload);
+    if (form.isConnected) {
+      const field = form.elements.message;
+      field.defaultValue = updated.message;
+      $("[data-voice-warnings]", form).innerHTML = String(outreachWarnings(updated.warnings));
+      const copy = $('[data-action="copy"]', form.closest("[data-draft-id]"));
+      if (copy) copy.dataset.text = updated.message;
+    }
+    if (S.outreachEdits.get(form.dataset.id) === payload.message) S.outreachEdits.delete(form.dataset.id);
+    toast("Draft message saved.");
+  } catch (e) { toast(e.message, { err: true }); }
+  finally { delete form.dataset.saving; if (form.isConnected) updateOutreachEditor(form); }
 }
 
 // ---------------------------------------------------------------------------
@@ -1521,7 +1909,8 @@ async function viewProfile() {
             ${text("location", "Location", p.location, { ph: "City, region, country", hint: "Written exactly as you want it on forms." })}${text("pronouns", "Pronouns", p.pronouns, { ph: "Optional" })}
           </div></fieldset>
         <fieldset class="fs"><legend>Links</legend><p class="help">Only links you add here are ever used.</p>
-          <div class="fgrid">${text("linkedin", "LinkedIn", p.linkedin, { type: "url", full: true })}${text("github", "GitHub", p.github, { type: "url" })}${text("website", "Website or portfolio", p.website, { type: "url" })}</div></fieldset>
+          <div class="fgrid">${text("linkedin", "LinkedIn", p.linkedin, { type: "url", full: true })}${text("github", "GitHub", p.github, { type: "url" })}${text("website", "Website or portfolio", p.website, { type: "url" })}</div>
+          <div data-profile-portfolio>${portfolioLink(p.website)}</div></fieldset>
         <fieldset class="fs"><legend>Work authorization</legend><p class="help">Asked on nearly every US form. Leave unset and your agent will stop and ask.</p>
           <div class="fgrid">${tri("workAuthorizedUS", "Authorized to work in the US", p.workAuthorizedUS)}${tri("needsSponsorship", "Needs visa sponsorship", p.needsSponsorship)}${tri("willingToRelocate", "Willing to relocate", p.willingToRelocate)}</div></fieldset>
         <fieldset class="fs"><legend>Compensation and timing</legend><p class="help">Your agent never invents a number. If these are empty, salary questions stop for you.</p>
@@ -1547,6 +1936,7 @@ async function viewProfile() {
           <button type="submit" class="btn primary sm">Save profile</button></div>
       </form>
       <aside class="resume-side">
+        ${profileResumeTracks()}
         <div class="section-head" style="margin-top:0"><h2>Master resume</h2><span class="aside">Read only</span></div>
         <p class="muted" style="font-size:12.5px;margin:-4px 0 12px">The source of truth. Every tailored resume is checked against it, so new numbers, titles or employers get flagged.</p>
         ${resumePaper(d?.resume)}
@@ -1582,6 +1972,8 @@ async function saveProfile() {
     $("#savebar")?.classList.remove("on");
     toast("Profile saved. Your agent uses it from the next form on.");
     await refreshGlobals();
+    const links = $("[data-profile-portfolio]");
+    if (links) links.innerHTML = String(portfolioLink(S.profileData?.profile?.website));
   } catch (e) { toast(e.message, { err: true }); }
   if (btn) btn.disabled = false;
 }
@@ -1602,7 +1994,7 @@ function addTag(box, v) {
 // Drawer
 
 async function openJob(jobId, refresh = false) {
-  if (S.drawer) savePackEdits(S.drawer.id); // never drop typed text on a re-render
+  if (S.drawer?.id) savePackEdits(S.drawer.id); // never drop typed text on a re-render
   const root = $("#drawerRoot");
   const isNew = !S.drawer || S.drawer.id !== jobId;
   if (isNew) S.drawer = { id: jobId, returnFocus: S.drawer?.returnFocus || document.activeElement };
@@ -1632,6 +2024,8 @@ async function openJob(jobId, refresh = false) {
   const run = d.run;
   const busy = runBusy(run);
   const sal = salary(j);
+  const closes = deadline(j);
+  const draftable = !app || ["saved", "drafted"].includes(app.status);
   const scrollTop = $(".drawer-body")?.scrollTop || 0;
   const drawer = $(".drawer");
   if (!drawer) return;
@@ -1650,13 +2044,16 @@ async function openJob(jobId, refresh = false) {
       <div data-dupe>${dupeBlock(j.id)}</div>
       ${!busy && app && notHeld({ ...app, held: d.held }) ? heldNote(j.id, app.status) : runLine(run)}
       ${elsewhereNote(app, d.events)}
-      <div class="facts">
+      <div class="facts ${closes ? "with-deadline" : ""}">
         <div><div class="k">Salary</div><div class="v">${sal || "Not posted"}</div></div>
         <div><div class="k">Posted</div><div class="v">${j.postedAt ? ago(j.postedAt) : `seen ${ago(j.firstSeen)}`}</div></div>
+        ${closes && html`<div><div class="k">Deadline</div><div class="v">${closes}</div></div>`}
         <div><div class="k">Source</div><div class="v">${host(j.url) || j.ats}</div></div>
       </div>
       ${app?.notes && html`<p class="outreach-quote">${app.notes}</p>`}
-      ${pack && html`<section class="dsec" id="pack"><h3>Application pack <span class="aside">${pack.needsTailoredCut ? "drafted" : "tailored"} ${ago(pack.createdAt)}${pack.updatedAt ? `, edited ${ago(pack.updatedAt)}` : ""}</span>${pack.needsTailoredCut && html`<span class="chip warn" title="Drafted with your base resume. A tailored cut may be worth making.">Base resume: needs tailored cut?</span>`}</h3>${(app?.status === "filled" || app?.status === "approved") && html`<p class="muted">Editing re-opens the filled form: fill again before you approve.</p>`}${packTabs(pack, j.id, { edit: !busy && !EDIT_LOCKED.has(app?.status), whyUs: d.whyUs })}</section>`}
+      ${draftable && trackPicker(j.id, pack, busy)}
+      ${storyPanel("brief")}
+      ${pack && html`<section class="dsec" id="pack"><h3>Application pack <span class="aside">${pack.needsTailoredCut ? "drafted" : "tailored"} ${ago(pack.createdAt)}${pack.updatedAt ? `, edited ${ago(pack.updatedAt)}` : ""}</span>${pack.needsTailoredCut && html`<span class="chip warn" title="Drafted with your base resume. A tailored cut may be worth making.">Base resume: needs tailored cut?</span>`}</h3>${(app?.status === "filled" || app?.status === "approved") && html`<p class="muted">Editing re-opens the filled form: fill again before you approve.</p>`}${packTabs(pack, j.id, { edit: !busy && !EDIT_LOCKED.has(app?.status), whyUs: d.whyUs, factReview: d.factReview })}</section>`}
       ${intel && intelPanel(intel, j)}
       <section class="dsec"><h3>About the role</h3>
         <div class="desc ${String(j.description || "").length > 900 ? "clamp" : ""}" id="desc">${j.description || "No description captured."}</div>
@@ -1667,6 +2064,7 @@ async function openJob(jobId, refresh = false) {
   initPackEditors(drawer);
   restoreUnsaved(jobId, $(".packtabs[data-edit]", drawer));
   if (refresh) $(".drawer-body").scrollTop = scrollTop;
+  else if (isNew) $(".drawer-top [data-action=close-drawer]", drawer)?.focus({ preventScroll: true });
   if (busy) pollRun(jobId, run);
 }
 function drawerActions(j, app, pack, busy, held) {
@@ -1870,6 +2268,8 @@ const RUN_VERB = { draft: "Drafting the pack with Claude", whyus: "Drafting your
 function runLine(r) {
   if (!r) return "";
   if (runBusy(r)) return html`<div class="runline" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span>${RUN_VERB[r.kind]}<span class="muted"> · started ${ago(r.startedAt)}${r.kind === "draft" || r.kind === "whyus" ? ", usually a few minutes" : ""}</span></span></div>`;
+  if (r.state === "login_required") return html`<div class="runline bad" role="status">${icon("warn")}<span><b>${signInMessage}</b>. Then re-fill the form from OpenApply.</span></div>`;
+  if (r.state === "needs_human") return html`<div class="runline bad" role="status">${icon("warn")}<span>${r.message || "Finish this step in the opened browser tab."}</span></div>`;
   if (r.state === "failed") return html`<div class="runline bad" role="status">${icon("warn")}<span>${{ draft: "Draft", whyus: "Why-us draft", fill: "Fill", submit: "Submit" }[r.kind]} failed: ${r.error || "unknown error"}</span></div>`;
   if (r.kind === "submit") return html`<div class="runline ok" role="status">${icon("ok")}<span><b>Submitted.</b></span></div>`;
   if (r.kind === "fill" && r.result) {
@@ -1886,22 +2286,30 @@ function pollRun(jobId, prev) {
     let r;
     try { r = (await get(jobPath(jobId, "/run"))).run; } catch { return pollRun(jobId, prev); }
     if (S.drawer?.id !== jobId) return;
-    if (runBusy(r)) { const el = $(".runline"); if (el) el.outerHTML = String(runLine(r)); return pollRun(jobId, r); }
+    if (runBusy(r)) { const el = $(".runline", $("#drawerRoot")); if (el) el.outerHTML = String(runLine(r)); return pollRun(jobId, r); }
     S.cache.delete(jobId);
     if (r?.state === "done") toast(r.kind === "draft" ? "Pack drafted. Review the why-us draft and any to-dos, then fill the form." : r.kind === "whyus" ? "Why-us drafted. Read it, edit or keep it, then fill the form." : "Form filled. Review it, then approve.");
+    else if (r?.state === "login_required") toast(signInMessage);
+    else if (r?.state === "needs_human") toast(r.message || "Finish this step in the opened browser tab.");
     else if (r?.state === "failed") toast(`${{ draft: "Draft", whyus: "Why-us draft" }[r.kind] || "Fill"} failed: ${r.error}`, { err: true });
     await afterMutation();
   }, 3000);
 }
 async function startRun(jobId, kind, force = false) {
+  const resumeTrack = kind === "draft"
+    ? (force ? S.blocked.get(jobId)?.resumeTrack : S.drawer?.id === jobId ? S.drawer.resumeTrack : undefined)
+    : undefined;
   if (kind === "draft" && !force) {
     const d = await jobDetail(jobId).catch(() => null);
     const j = d?.job || {};
+    const selected = availableTrack(resumeTrack);
+    if (resumeTrack && !selected) return toast("Choose an available CV track for this draft.", { err: true });
     const r = await confirmModal({
-      title: "Draft a pack with Claude?",
+      title: d?.pack ? "Redraft this application pack?" : "Draft a pack with Claude?",
       body: html`<p>Sonnet reads the posting and company brief for <b>${j.title || "this role"}</b> and writes a cover letter and answers in your voice. It runs in the background, usually a few minutes.</p>
-        <p style="margin-top:10px">It attaches your base resume PDF as is and drafts <b>why us</b> from one true link between the company and your work, for you to review. Nothing is filled or sent.</p>`,
-      ok: "Draft pack",
+        <p style="margin-top:10px">CV for this draft: <b>${selected ? selected.track : "Automatic (profile keywords)"}</b>${selected ? ` · ${selected.filename}` : ""}.</p>
+        ${d?.pack && html`<p style="margin-top:10px">Saving a new draft replaces the current application pack.</p>`}`,
+      ok: d?.pack ? "Redraft pack" : "Draft pack",
     });
     if (!r.ok) return;
   }
@@ -1910,10 +2318,14 @@ async function startRun(jobId, kind, force = false) {
     if (err) return toast(`Not filling: your edits did not save (${err}). Open the job, check them and save again.`, { err: true });
     const pack = S.cache.get(jobId)?.pack;
     if (pack && packTodoList(pack).length) return showTodos(jobId);
+  } else if (kind === "draft") {
+    const err = await savePackEdits(jobId);
+    if (err) return toast(`Save your latest edits before drafting. ${err}`, { err: true });
   }
-  try { await post(jobPath(jobId, `/${kind}`), force ? { force: true } : {}); }
+  const request = { ...(force ? { force: true } : {}), ...(resumeTrack ? { resumeTrack } : {}) };
+  try { await post(jobPath(jobId, `/${kind}`), request); }
   catch (e) {
-    if (e.status === 409 && e.data?.priorApplications?.length) return setBlocked(jobId, { kind, priors: e.data.priorApplications });
+    if (e.status === 409 && e.data?.priorApplications?.length) return setBlocked(jobId, { kind, priors: e.data.priorApplications, resumeTrack });
     if (kind === "fill" && /TODOs to finish/.test(e.message)) return showTodos(jobId);
     return toast(e.message, { err: true });
   }
@@ -1949,7 +2361,7 @@ async function keepDraft(jobId, q) {
 }
 function closeDrawer() {
   if (!S.drawer) return;
-  savePackEdits(S.drawer.id); // collects pending edits before the panel goes; the save lands after
+  if (S.drawer.id) savePackEdits(S.drawer.id); // collects pending edits before the panel goes; the save lands after
   const rf = S.drawer.returnFocus;
   S.drawer = null;
   clearTimeout(S.runPoll);
@@ -2094,11 +2506,13 @@ async function moveSel(delta) {
 async function pickReview(i) {
   S.reviewSel = i;
   S.sel = i;
-  $$(".rail-item").forEach((el, k) => { el.classList.toggle("is-sel", k === i); el.setAttribute("aria-selected", String(k === i)); });
+  applySel(false);
+  $$(".rail-pick").forEach((el, k) => el.setAttribute("aria-pressed", String(k === i)));
   $$(".rail-item")[i]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   await renderSheet();
 }
 function selected() {
+  if (S.drawer?.outreach) return null;
   if (S.drawer) {
     const d = S.cache.get(S.drawer.id);
     return { id: S.drawer.id, status: d?.application?.status || "" };
@@ -2163,6 +2577,7 @@ document.addEventListener("click", async (e) => {
   const row = e.target.closest("[data-row]");
   if (!a && row && !e.target.closest("a, button, select, input, label")) {
     S.sel = rowsEls().indexOf(row);
+    if (S.route.name === "review") return pickReview(S.sel);
     applySel(false);
     if (row.dataset.open === "drawer") openJob(row.dataset.id);
     else if (row.dataset.open === "review") go("review", { job: row.dataset.id });
@@ -2170,12 +2585,14 @@ document.addEventListener("click", async (e) => {
   }
   if (!a) return;
   const act = a.dataset.action;
-  if (a.tagName === "SELECT") return;
+  if (a.tagName === "SELECT" || act === "select-review") return;
   if (row) { S.sel = rowsEls().indexOf(row); }
   switch (act) {
     case "open-job": e.preventDefault(); openJob(a.dataset.id); break;
     case "close-drawer": closeDrawer(); break;
     case "approve": approveJob(a.dataset.id); break;
+    case "approve-selected": approveSelected(); break;
+    case "facts-checked": markFactsChecked(a); break;
     case "draft": case "fill": e.stopPropagation(); startRun(a.dataset.id, act); break;
     case "whyus": draftWhyUs(a.closest(".packtabs")?.dataset.job, a.dataset.q); break;
     case "keep-draft": keepDraft(a.closest(".packtabs")?.dataset.job, a.dataset.q); break;
@@ -2193,16 +2610,29 @@ document.addEventListener("click", async (e) => {
     case "more": S.sf.offset = (S.searchJobs || []).length; viewSearch(true); break;
     case "pipe-filter": S.pipeFilter = a.dataset.v || null; history.replaceState(null, "", "#/pipeline"); S.route.params = {}; viewPipeline(); break;
     case "out-filter": S.outFilter = a.dataset.v; viewOutreach(); break;
+    case "out-targets": openOutreachTargets(); break;
     case "out":
       if (a.dataset.followed) updateOutreach(a.dataset.id, { followedUp: true }, "Logged. Next nudge in a week.");
       else updateOutreach(a.dataset.id, { status: a.dataset.status }, a.dataset.status === "meeting" ? "Meeting logged. Nice." : a.dataset.status === "closed" ? (a.dataset.msg || "Skipped.") : "Marked as replied.");
       break;
     case "out-sent": updateOutreach(a.dataset.id, { status: "sent" }, "Logged as sent. First nudge due in a week."); break;
-    case "mf-remote": S.mf.remote = a.dataset.v === "1"; $$('[data-action="mf-remote"]').forEach((b) => b.setAttribute("aria-pressed", String(b === a))); viewMatches(); break;
-    case "sf-remote": S.sf.remote = a.dataset.v === "1"; $$('[data-action="sf-remote"]').forEach((b) => b.setAttribute("aria-pressed", String(b === a))); viewSearch(); break;
+    case "region": {
+      const filter = a.dataset.filter;
+      S[filter].region = a.dataset.v;
+      $$("button", a.parentElement).forEach(b => b.setAttribute("aria-pressed", String(b === a)));
+      if (filter === "mf") viewMatches(); else viewSearch();
+      break;
+    }
     case "jump-pack": jumpPack(a.dataset.target); break;
     case "cover-mode": coverMode(a.closest('[role="tabpanel"]'), a.dataset.v); break;
     case "expand-desc": $("#desc")?.classList.remove("clamp"); a.remove(); break;
+    case "clear-stories": {
+      const panel = a.closest("[data-story-panel]");
+      Object.assign(S.storyBank, { stories: [], query: "", error: "", loading: false, version: S.storyBank.version + 1 });
+      refreshStoryPanels();
+      $("[data-story-file]", panel)?.focus();
+      break;
+    }
     case "copy": {
       const text = a.dataset.text || "";
       try { await navigator.clipboard.writeText(text); toast(a.dataset.msg || "Copied. Paste it to your agent."); }
@@ -2253,21 +2683,42 @@ document.addEventListener("keydown", (e) => {
 let debounce;
 document.addEventListener("input", (e) => {
   const el = e.target;
+  if (el.matches("[data-story-query]")) { S.storyBank.query = el.value; refreshStoryPanels(); return; }
+  if (el.name === "message" && el.form?.matches("[data-outreach-edit], [data-outreach-compose]")) return updateOutreachEditor(el.form);
   if (el.closest("#profileForm")) { if (!el.closest(".tags")) markDirty(); return; }
   const b = el.dataset.bind;
-  if (!b) return;
+  if (!b || el.tagName !== "INPUT") return;
   const [obj, key] = b.split(".");
   S[obj][key] = el.value;
   clearTimeout(debounce);
-  debounce = setTimeout(() => (obj === "mf" ? viewMatches() : null), 220);
+  debounce = setTimeout(() => {
+    if (obj === "mf" && S.route.name === "matches") viewMatches();
+    if (obj === "sf" && S.route.name === "search") viewSearch();
+  }, 220);
 });
 document.addEventListener("change", (e) => {
   const el = e.target;
+  if (el.matches("[data-story-file]")) return importStories(el);
+  if (el.matches("[data-resume-track]") && S.drawer) {
+    const selected = availableTrack(el.value);
+    S.drawer.resumeTrack = selected?.track;
+    const choice = $("[data-resume-choice]", el.closest(".resume-picker"));
+    choice.innerHTML = String(trackInfo(selected));
+    return;
+  }
+  if (el.dataset.action === "target-firm") return selectOutreachFirm(el);
+  if (el.name === "channel" && el.form?.matches("[data-outreach-compose]")) return updateOutreachEditor(el.form);
   if (el.closest("#profileForm")) { markDirty(); return; }
   if (el.dataset.action === "set-status") return setStatus(el.dataset.id, el.value);
   if (el.dataset.action === "out-status") return updateOutreach(el.dataset.id, { status: el.value }, `Marked ${OUT_LABEL[el.value].toLowerCase()}.`);
+  if (el.dataset.action === "select-review") {
+    const row = S.reviewItems.find(a => a.jobId === el.dataset.id);
+    if (el.checked && row?.review?.batchReady && row.confirmationCode) S.reviewSelected.set(row.jobId, row.confirmationCode);
+    else S.reviewSelected.delete(el.dataset.id);
+    return syncReviewSelection();
+  }
   const b = el.dataset.bind;
-  if (!b) return;
+  if (!b || el.tagName === "INPUT") return;
   const [obj, key] = b.split(".");
   S[obj][key] = el.value;
   if (obj === "mf") viewMatches();
@@ -2287,6 +2738,7 @@ document.addEventListener("focusout", (e) => {
   if (box && e.target.tagName === "INPUT" && e.target.value.trim()) { addTag(box, e.target.value); e.target.value = ""; }
 });
 document.addEventListener("submit", (e) => {
+  if (e.target.matches("[data-outreach-edit], [data-outreach-compose]")) { e.preventDefault(); saveOutreachMessage(e.target); }
   if (e.target.id === "profileForm") { e.preventDefault(); saveProfile(); }
   if (e.target.id === "searchForm") { e.preventDefault(); const q = $("#sq").value.trim(); go("search", q ? { q } : undefined); }
   if (e.target.id === "globalSearch") { e.preventDefault(); const q = $("#q").value.trim(); $("#q").blur(); closeDrawer(); go("search", q ? { q } : undefined); }
@@ -2337,15 +2789,24 @@ async function boot() {
    interrupting an open panel, a modal, a focused field or unsaved profile edits. */
 function liveRefresh() {
   let sig = "";
-  const read = async () => {
-    const [pipe, out] = await Promise.all([get("/api/pipeline"), get("/api/outreach")]);
-    return JSON.stringify([pipe?.counts, pipe?.recent?.[0], (Array.isArray(out) ? out : []).map((o) => o.id + o.status)]);
-  };
+  let previous = new Map();
+  const renderedCards = new WeakMap();
   const tick = async () => {
     if (document.hidden) return;
-    let next;
-    try { next = await read(); } catch { return; }
-    const busy = S.drawer || S.profileDirty || $(".modal") || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+    let pipe, out;
+    try { [pipe, out] = await Promise.all([get("/api/pipeline"), get("/api/outreach")]); } catch { return; }
+    const items = pipe?.items || [];
+    const current = new Map(items.map(a => [a.jobId, JSON.stringify([a.status, a.updatedAt, a.confirmationCode, a.held, a.run])]));
+    for (const [jobId, state] of current) if (previous.get(jobId) !== state) S.cache.delete(jobId);
+    previous = current;
+    const cards = $("[data-run-cards]");
+    const markup = cards && String(runCards(items));
+    if (cards && renderedCards.get(cards) !== markup) {
+      cards.innerHTML = markup;
+      renderedCards.set(cards, markup);
+    }
+    const next = JSON.stringify([pipe?.counts, pipe?.recent?.[0], [...current], (Array.isArray(out) ? out : []).map(o => o.id + o.status)]);
+    const busy = S.drawer || S.profileDirty || $(".modal, [data-story-panel][open]") || document.activeElement?.matches("input:not([type=checkbox]), textarea, select");
     if (!sig || next === sig || busy) { if (!busy) sig = next; return; }
     sig = next;
     const y = window.scrollY;

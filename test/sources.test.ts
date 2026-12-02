@@ -100,12 +100,45 @@ test("workable (widget + detail)", async () => {
   assert.ok(jobs[0].description.length > 100);
 });
 
+test("workable merges repeated public workplaces under one posting and fetches its detail once", async () => {
+  const data = fx("workable-widget");
+  const base = data.jobs[0];
+  data.jobs = [
+    { ...base, city: "Kuala Lumpur", state: "", country: "Malaysia", locations: [] },
+    { ...base, city: "Jakarta", state: "", country: "Indonesia", locations: [
+      { city: "Jakarta", country: "Indonesia", hidden: false },
+      { city: "Bandung", country: "Indonesia", hidden: true },
+    ] },
+  ];
+  mock([["/api/v2/accounts/", fx("workable-detail")], ["/widget/accounts/", data]]);
+  const jobs = await BOARD_SOURCES.workable!("huggingface");
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].location, "Kuala Lumpur, Malaysia; Jakarta, Indonesia");
+  assert.equal(jobs[0].applyUrl, base.application_url);
+  assert.equal(calls.filter(url => url.includes("/api/v2/accounts/")).length, 1);
+});
+
 test("smartrecruiters", async () => {
   mock([["api.smartrecruiters.com", fx("smartrecruiters")]]);
   const jobs = await BOARD_SOURCES.smartrecruiters!("ServiceNow");
   sane(jobs, "smartrecruiters", "ServiceNow");
   assert.ok(jobs[0].url.startsWith("https://jobs.smartrecruiters.com/ServiceNow/"));
   assert.equal(calls.length, 1);
+});
+
+test("smartrecruiters deduplicates overlapping pages and stops a repeated page", async () => {
+  const sample = fx("smartrecruiters").content[0];
+  const first = Array.from({ length: 100 }, (_, index) => ({ ...sample, id: `role-${index}` }));
+  const second = [...first.slice(50), ...Array.from({ length: 50 }, (_, index) => ({ ...sample, id: `role-${100 + index}` }))];
+  mock([
+    ["offset=0", { content: first, totalFound: 800 }],
+    ["offset=100", { content: second, totalFound: 800 }],
+    ["api.smartrecruiters.com", { content: second, totalFound: 800 }],
+  ]);
+  const jobs = await BOARD_SOURCES.smartrecruiters!("ServiceNow");
+  assert.equal(jobs.length, 150);
+  assert.equal(new Set(jobs.map(job => job.id)).size, 150);
+  assert.equal(calls.length, 3);
 });
 
 test("recruitee", async () => {
@@ -201,7 +234,7 @@ test("sync: per-board failure isolation, closeMissing, feeds", async () => {
     { ats: "greenhouse" as const, slug: "gone" },
     { ats: "greenhouse" as const, slug: "flaky" },
   ];
-  const r = await sync({ boards, concurrency: 2 });
+  const r = await sync({ boards, concurrency: 2, includeGlobalFeeds: true });
   assert.equal(r.ok, 1); assert.equal(r.failed, 2);
   assert.deepEqual(r.notFound, ["greenhouse:gone"]);
   assert.equal(r.jobsSeen, 2 + 2);

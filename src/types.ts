@@ -2,6 +2,9 @@
 
 export type Ats =
   | "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "workday"
+  /** SEA & enterprise ATSes and search/discovery aggregators. */
+  | "successfactors" | "eightfold" | "breezyhr" | "kalibrr" | "glints" | "icims" | "yello" | "avature" | "exa" | "jsearch"
+  | "teamtailor" | "rippling" | "personio" | "gem" | "dealls" | "prosple" | "oracle"
   /** Aggregated feeds: the apply URL usually points elsewhere. */
   | "remoteok" | "remotive" | "arbeitnow" | "hn" | "himalayas" | "jobicy" | "other";
 
@@ -10,6 +13,8 @@ export interface Board {
   /** Company's slug on that ATS, e.g. greenhouse "stripe", lever "plaid". */
   slug: string;
   company?: string;
+  searchQueries?: string[];
+  tier?: "tier_1_consulting" | "tier_1_mnc" | "tier_2_sea_tech";
 }
 
 /** A posting as produced by a source fetcher, before it reaches the DB. */
@@ -39,8 +44,13 @@ export interface NormalizedJob {
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;
+  /** Period for the posted amounts, when known. */
+  salaryPeriod?: "year" | "month" | "hour";
+  language?: "en" | "id";
   /** ISO 8601. */
   postedAt?: string;
+  /** Posting expiry, ISO 8601. */
+  validThrough?: string;
 }
 
 export interface Job extends NormalizedJob {
@@ -58,6 +68,7 @@ export interface JobFilters {
   company?: string;
   /** Substring match on location, case-insensitive. */
   location?: string;
+  region?: "indonesia" | "jakarta" | "remote";
   remote?: boolean;
   ats?: Ats;
   postedWithinDays?: number;
@@ -83,6 +94,18 @@ export interface Profile {
   /** Answers reused across every form. */
   workAuthorizedUS?: boolean;
   needsSponsorship?: boolean;
+  /** Per-country work authorization & sponsorship overrides keyed by ISO country code (e.g. "ID", "SG", "MY"). */
+  workAuthByCountry?: Record<string, boolean>;
+  sponsorshipByCountry?: Record<string, boolean>;
+  /** Academic calendar and credentials for internship eligibility forms. */
+  academicAvailability?: {
+    semesterEnd?: string;
+    earliestStartNote?: string;
+    gpa?: string;
+    gpaScale?: string;
+    toeflItp?: string;
+    yearOfStudy?: string;
+  };
   willingToRelocate?: boolean;
   salaryExpectation?: string;
   noticePeriod?: string;
@@ -95,10 +118,14 @@ export interface Profile {
     keywords?: string[];
     locations?: string[];
     remoteOk?: boolean;
+    /** When true, hard-exclude non-remote roles outside the user's target locations (e.g. overseas on-site). */
+    excludeOverseasOnsite?: boolean;
     excludeCompanies?: string[];
     excludeKeywords?: string[];
     minSalary?: number;
     seniority?: string[];
+    tierCompanies?: { tier1Consulting?: string[]; tier1Mnc?: string[]; tier2SeaTech?: string[] };
+    excludeTracks?: string[];
   };
   /** Free-form Q&A the user has already answered once; reused on future forms. */
   savedAnswers?: Record<string, string>;
@@ -140,6 +167,8 @@ export interface Resume {
   education: Array<{ school: string; degree?: string; location?: string; start?: string; end?: string; details?: string[] }>;
   skills?: string[];
   extras?: Array<{ heading: string; items: string[] }>;
+  /** Language-specific translations of the master resume (e.g. Indonesian "id"). */
+  translations?: { id?: Omit<Resume, "translations"> };
 }
 
 export interface ApplicationPack {
@@ -149,6 +178,8 @@ export interface ApplicationPack {
   /** Question text (as it appears on the form) -> answer. */
   answers: Record<string, string>;
   resumePdf?: string;
+  /** The configured track whose PDF was verified against this saved pack. */
+  resumeTrack?: string;
   coverLetterPdf?: string;
   /** Truth-guard findings; empty = clean. */
   warnings: string[];
@@ -210,6 +241,8 @@ export interface FormField {
   label: string;
   type: "text" | "email" | "tel" | "url" | "textarea" | "select" | "radio" | "checkbox" | "file" | "date" | "number" | "combobox" | "unknown";
   required: boolean;
+  /** A picker that accepts only a year and month, without a day. */
+  datePrecision?: "month";
   options?: string[];
   /** What the engine would put here from profile/pack, if it knows. */
   suggested?: string;
@@ -229,6 +262,9 @@ export interface FormInspection {
 
 export interface FillResult {
   jobId: string;
+  status?: "filled" | "login_required" | "needs_human";
+  url?: string;
+  message?: string;
   filled: Array<{ key: string; label: string; value: string }>;
   skipped: Array<{ key: string; label: string; reason: string }>;
   /** Required fields with no answer or no file. Approve and submit refuse while any remain. */
@@ -237,6 +273,7 @@ export interface FillResult {
   failed: string[];
   screenshot?: string;
   confirmationCode: string;
+  approvalCode?: string;
   captchaDetected: boolean;
 }
 

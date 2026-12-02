@@ -30,12 +30,14 @@ export async function leverRejection(page: Page): Promise<string | null> {
 export const lever = makeAdapter({
   name: "lever",
   matches: isLever,
+  rescanConditions: true,
+  requireExplicitFinal: true,
   applyUrl(job: Job) {
     const u = job.applyUrl || job.url;
     return isLever(u) && !/\/apply\/?$/.test(u) ? `${u.replace(/\/$/, "")}/apply` : u;
   },
   scan: {
-    root: "#application-form, form",
+    root: "#application-form, form", strictRoot: true,
     container: "li.application-question, .application-additional",
     labelSel: ".application-label .text, .application-label",
     skip: "#hcaptchaResponseInput, .h-captcha",

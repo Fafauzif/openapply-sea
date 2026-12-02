@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import "./offline.js";
@@ -36,8 +36,13 @@ function fakeSpawn() {
   return { spawn, calls, exit: (code: number) => child.emit("exit", code) };
 }
 /** A pack as save_application_pack leaves it: the resume_pdf it was given is copied into the pack dir. */
-const writePack = (id: string, resumePdf = pdf) => writeFileSync(join(packDir(id), "pack.json"),
-  JSON.stringify({ jobId: id, resume: {}, answers: { "Why us?": "TODO" }, resumePdf: join(packDir(id), basename(resumePdf)), warnings: [], createdAt: new Date().toISOString() }));
+function writePack(id: string, resumePdf = pdf, answers: Record<string, string> = { "Why us?": "TODO" }) {
+  const dir = packDir(id);
+  const attached = join(dir, basename(resumePdf));
+  copyFileSync(resumePdf, attached);
+  writeFileSync(join(dir, "pack.json"), JSON.stringify({ jobId: id, resume: {}, answers, resumePdf: attached,
+    warnings: [], createdAt: new Date().toISOString() }));
+}
 
 test("draft: queued -> running -> done, flags the pack, logs the event, one run at a time", () => {
   const id = "greenhouse:acme:1";
@@ -84,6 +89,38 @@ test("draft: a running run whose process is gone settles on read", () => {
   assert.equal(runs.getRun(id)?.state, "failed");
 });
 
+test("explicit track selection stores the chosen PDF bytes and rejects later source changes", async () => {
+  const { saveResume } = await import("../src/profile.js");
+  const { savePack, loadPack } = await import("../src/tailor.js");
+  const target = job("explicit-track");
+  db.upsertJobs([target]);
+  const selected = join(home, "chosen-consulting.pdf");
+  writeFileSync(selected, "%PDF-chosen");
+  const before = readFileSync(join(home, "profile.json"));
+  saveProfile({ resumes: { Consulting: { pdf: selected }, Marketing: { pdf } }, defaultResume: "Marketing" });
+  const resume = { name: "Test Applicant", contact: {}, education: [], experience: [] };
+  saveResume(resume);
+  try {
+    const fake = fakeSpawn();
+    const run = runs.startDraft(target.id, { spawn: fake.spawn }, "Consulting");
+    assert.equal(run.track, "Consulting");
+    assert.equal(run.pdf, selected);
+    const pack = await savePack(target.id, { resume, resumePdf: pdf });
+    assert.equal(pack.resumeTrack, "Consulting");
+    assert.equal(readFileSync(pack.resumePdf!, "utf8"), "%PDF-chosen");
+    fake.exit(0);
+    assert.equal(runs.getRun(target.id)?.state, "done");
+    assert.equal(loadPack(target.id)?.resumeTrack, "Consulting");
+
+    const next = fakeSpawn();
+    runs.startDraft(target.id, { spawn: next.spawn }, "Consulting");
+    writeFileSync(selected, "%PDF-changed");
+    await assert.rejects(savePack(target.id, { resume }), /changed after drafting started/);
+    next.exit(1);
+    assert.equal(readFileSync(pack.resumePdf!, "utf8"), "%PDF-chosen");
+  } finally { writeFileSync(join(home, "profile.json"), before); }
+});
+
 test("draft: the drafter's answers to relocation and office questions go back to TODO unless a saved answer covers that city", () => {
   const SF = { ...job("sf"), location: "San Francisco" };
   const NYC = job("nyc");
@@ -96,7 +133,7 @@ test("draft: the drafter's answers to relocation and office questions go back to
   const draft = (id: string, answers: Record<string, string>) => {
     const f = fakeSpawn();
     runs.startDraft(id, { spawn: f.spawn });
-    writeFileSync(join(packDir(id), "pack.json"), JSON.stringify({ jobId: id, resume: {}, answers, resumePdf: join(packDir(id), basename(pdf)), warnings: [], createdAt: new Date().toISOString() }));
+    writePack(id, pdf, answers);
     f.exit(0);
     assert.equal(runs.getRun(id)?.state, "done");
     return { prompt: f.calls[0].args[f.calls[0].args.indexOf("-p") + 1], pack: JSON.parse(readFileSync(join(packDir(id), "pack.json"), "utf8")) };
@@ -266,7 +303,11 @@ test("submit: only when this process holds the filled form; settles with the out
 test("approve route presses Submit when this server holds the form, and only records the yes otherwise", async () => {
   const H = { "x-openapply": "1", "content-type": "application/json" };
   const approve = (id: string) => fetch(`${srv.url}/api/jobs/${encodeURIComponent(id)}/approve`, { method: "POST", headers: H, body: JSON.stringify({ code: "APP234" }) });
-  for (const id of ["greenhouse:acme:3", "greenhouse:acme:1"]) db.setApplication(id, { status: "filled", confirmationCode: "APP234" });
+  const { saveFill } = await import("../src/track.js");
+  for (const id of ["greenhouse:acme:3", "greenhouse:acme:1"]) {
+    db.setApplication(id, { status: "filled", confirmationCode: "APP234" });
+    saveFill(id, { at: new Date().toISOString(), code: "APP234", filled: [], blanks: [], failed: [] });
+  }
   const held = await (await approve("greenhouse:acme:3")).json() as any;
   assert.equal(held.status, "approved", JSON.stringify(held));
   assert.equal(held.run?.kind, "submit");
